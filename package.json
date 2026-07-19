@@ -1,24 +1,24 @@
 {
-  "name": "mandelbulber2-mcp",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "engines": {
-    "node": "24.12.x"
-  },
-  "scripts": {
-    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
-    "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test dist/test/config.test.js dist/test/contracts.test.js dist/test/diagnostics-audit.test.js dist/test/output-contracts.test.js dist/test/server.test.js dist/test/startup.test.js",
-    "check": "npm run clean && npm test",
-    "start": "node dist/src/index.js"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "1.29.0",
-    "zod": "4.4.3"
-  },
-  "devDependencies": {
-    "@types/node": "24.13.3",
-    "typescript": "7.0.2"
-  }
+    "name":  "mandelbulber2-mcp",
+    "version":  "0.0.0",
+    "private":  true,
+    "type":  "module",
+    "engines":  {
+                    "node":  "24.12.x"
+                },
+    "scripts":  {
+                    "clean":  "node -e \"require(\u0027node:fs\u0027).rmSync(\u0027dist\u0027,{recursive:true,force:true})\"",
+                    "build":  "tsc -p tsconfig.json",
+                    "test":  "npm run build \u0026\u0026 node --test \"dist/test/*.test.js\"",
+                    "check":  "npm run clean \u0026\u0026 npm test",
+                    "start":  "node dist/src/index.js"
+                },
+    "dependencies":  {
+                         "@modelcontextprotocol/sdk":  "1.29.0",
+                         "zod":  "4.4.3"
+                     },
+    "devDependencies":  {
+                            "@types/node":  "24.13.3",
+                            "typescript":  "7.0.2"
+                        }
 }
