@@ -298,7 +298,7 @@ export const MandelbulberProbeOutputSchema = BaseResultSchema.extend({
         })
         .strict(),
     })
-    .strict(),
+    .strict().optional(),
 }).strict();
 
 const RawRecordSchema = z
@@ -332,7 +332,7 @@ export const FractInspectOutputSchema = BaseResultSchema.extend({
       duplicateKeys: z.array(z.string().max(512)).max(POLICY.maxRecords),
       validationStrength: z.literal("lexical"),
     })
-    .strict(),
+    .strict().optional(),
 }).strict();
 
 export const FractCloneOutputSchema = BaseResultSchema.extend({
@@ -345,7 +345,7 @@ export const FractCloneOutputSchema = BaseResultSchema.extend({
       bytesIdentical: z.boolean(),
       manifestVersion: z.literal(1),
     })
-    .strict(),
+    .strict().optional(),
 }).strict();
 
 export const FractPatchSafeOutputSchema = BaseResultSchema.extend({
@@ -366,7 +366,7 @@ export const FractPatchSafeOutputSchema = BaseResultSchema.extend({
       ),
       unrelatedBytesPreserved: z.boolean(),
     })
-    .strict(),
+    .strict().optional(),
 }).strict();
 
 export const FractValidateOutputSchema = BaseResultSchema.extend({
@@ -383,7 +383,7 @@ export const FractValidateOutputSchema = BaseResultSchema.extend({
           .strict(),
       ),
     })
-    .strict(),
+    .strict().optional(),
 }).strict();
 
 export const FractRenderPreviewOutputSchema = BaseResultSchema.extend({
@@ -394,7 +394,7 @@ export const FractRenderPreviewOutputSchema = BaseResultSchema.extend({
       format: z.literal("png"),
       validationStrength: z.literal("static-subset"),
     })
-    .strict(),
+    .strict().optional(),
 }).strict();
 
 export type MandelbulberProbeInput = z.infer<typeof MandelbulberProbeInputSchema>;

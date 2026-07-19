@@ -4,9 +4,9 @@ import { formatConfigurationError, loadConfigFromEnvironment } from "./config.js
 import { createMcpServer } from "./server.js";
 
 export async function runStdioServer(): Promise<void> {
-  loadConfigFromEnvironment();
+  const config = loadConfigFromEnvironment();
 
-  const server = createMcpServer();
+  const server = await createMcpServer(config);
   const transport = new StdioServerTransport();
   let closing = false;
 

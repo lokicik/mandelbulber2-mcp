@@ -15,7 +15,7 @@ function stringEnvironment(): Record<string, string> {
   );
 }
 
-test("stdio server initializes without advertising tools", async () => {
+test("stdio server initializes and advertises tools", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "mandelbulber-mcp-server-test-"));
   const templateRoot = path.join(root, "templates");
   const workRoot = path.join(root, "work");
@@ -39,7 +39,7 @@ test("stdio server initializes without advertising tools", async () => {
   try {
     await client.connect(transport);
     assert.deepEqual(client.getServerVersion(), { name: SERVER_NAME, version: SERVER_VERSION });
-    assert.equal(client.getServerCapabilities()?.tools, undefined);
+    assert.notEqual(client.getServerCapabilities()?.tools, undefined);
     await client.ping();
   } finally {
     await client.close();
