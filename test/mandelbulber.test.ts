@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -25,7 +26,10 @@ async function fixture(execute: ProcessExecutor): Promise<{ root: string; runtim
   const templateRoot = path.join(root, "templates"); const workRoot = path.join(root, "work"); const executableRoot = path.join(root, "bin");
   await mkdir(templateRoot); await mkdir(workRoot); await mkdir(executableRoot);
   const executable = path.join(executableRoot, "mandelbulber2.exe"); await writeFile(executable, "fake");
-  const config: ServerConfig = { templateRoot, workRoot, executableRoot, executable, executableSha256: undefined };
+  const config: ServerConfig = {
+    templateRoot, workRoot, executableRoot, executable,
+    executableSha256: createHash("sha256").update("fake").digest("hex"),
+  };
   const policy = await FilesystemPolicy.create(config);
   const workspace = await policy.createWorkspace("scene");
   await policy.writeNewManaged(workspace.logicalScenePath, Buffer.from("scene"));

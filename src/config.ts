@@ -108,6 +108,13 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
     );
   }
 
+  if (executableValue !== undefined && executableSha256 === undefined) {
+    throw new ConfigurationError(
+      "CONFIG_INCOMPLETE_EXECUTABLE",
+      `${CONFIG_ENV.executable} requires ${CONFIG_ENV.executableSha256}.`,
+    );
+  }
+
   if (executableSha256 !== undefined && executableValue === undefined) {
     throw new ConfigurationError(
       "CONFIG_INCOMPLETE_EXECUTABLE",

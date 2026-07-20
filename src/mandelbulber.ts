@@ -17,6 +17,7 @@ export interface ProbeResult {
   readonly executableSha256: string | null;
   readonly process: ProcessResult | undefined;
   readonly openclEvidence: "compiled" | "not-compiled" | "unknown";
+  readonly admissionError: "EXECUTABLE_UNAVAILABLE" | "EXECUTABLE_IDENTITY_CHANGED" | undefined;
 }
 
 export interface RenderResult {
@@ -65,7 +66,7 @@ async function hashOpenFile(filename: string): Promise<string> {
 }
 
 async function admitExecutable(config: ServerConfig): Promise<ExecutableAdmission> {
-  if (config.executable === undefined || config.executableRoot === undefined) throw new Error("EXECUTABLE_UNAVAILABLE");
+  if (config.executable === undefined || config.executableRoot === undefined || config.executableSha256 === undefined) throw new Error("EXECUTABLE_UNAVAILABLE");
   const rootStats = await lstat(config.executableRoot).catch(() => undefined);
   const executableStats = await lstat(config.executable).catch(() => undefined);
   if (rootStats === undefined || !rootStats.isDirectory() || rootStats.isSymbolicLink()) throw new Error("EXECUTABLE_UNAVAILABLE");
@@ -117,7 +118,14 @@ export class MandelbulberRuntime {
   async probe(): Promise<ProbeResult> {
     let admission: ExecutableAdmission;
     try { admission = await admitExecutable(this.config); }
-    catch { return { available: false, configuredPathId: null, versionOutput: "", versionMatched: false, executableSha256: null, process: undefined, openclEvidence: "unknown" }; }
+    catch (error) {
+      const admissionError = error instanceof Error && error.message === "EXECUTABLE_IDENTITY_CHANGED"
+        ? "EXECUTABLE_IDENTITY_CHANGED" : "EXECUTABLE_UNAVAILABLE";
+      return {
+        available: false, configuredPathId: null, versionOutput: "", versionMatched: false,
+        executableSha256: null, process: undefined, openclEvidence: "unknown", admissionError,
+      };
+    }
     const profile = path.join(this.policy.workRoot, "probe-profile");
     await prepareProfile(profile);
     const result = await this.execute({
@@ -137,6 +145,7 @@ export class MandelbulberRuntime {
       executableSha256: admission.sha256,
       process: result,
       openclEvidence: /OpenCL.*compiled/i.test(output) ? "compiled" : "unknown",
+      admissionError: undefined,
     };
   }
 

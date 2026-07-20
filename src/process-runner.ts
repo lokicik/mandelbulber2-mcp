@@ -23,6 +23,7 @@ export interface ProcessRequest {
 }
 
 interface Capture { readonly chunks: Buffer[]; bytes: number; truncated: boolean }
+interface CloseResult { readonly exitCode: number | null; readonly spawnError: boolean }
 
 function captureChunk(capture: Capture, chunk: Buffer): void {
   const remaining = POLICY.maxCaptureBytes - capture.bytes;
@@ -37,9 +38,18 @@ function captureText(capture: Capture): string {
   return Buffer.concat(capture.chunks, capture.bytes).toString("utf8");
 }
 
-async function waitForClose(child: ChildProcess): Promise<number | null> {
+function waitForClose(child: ChildProcess, hardLimitMs: number): Promise<CloseResult> {
   return new Promise((resolve) => {
-    child.once("close", (code) => resolve(code));
+    let settled = false;
+    const finish = (result: CloseResult): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(watchdog);
+      resolve(result);
+    };
+    const watchdog = setTimeout(() => finish({ exitCode: null, spawnError: false }), hardLimitMs);
+    child.once("error", () => finish({ exitCode: null, spawnError: true }));
+    child.once("close", (code) => finish({ exitCode: code, spawnError: false }));
   });
 }
 
@@ -49,11 +59,19 @@ async function terminateProcessTree(child: ChildProcess): Promise<void> {
     const systemRoot = process.env.SystemRoot ?? process.env.WINDIR ?? "C:\\Windows";
     const taskkill = path.join(systemRoot, "System32", "taskkill.exe");
     await new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
       const killer = spawn(taskkill, ["/PID", String(child.pid), "/T", "/F"], {
         shell: false, windowsHide: true, stdio: "ignore",
       });
-      killer.once("error", () => { child.kill("SIGKILL"); resolve(); });
-      killer.once("close", () => resolve());
+      const timer = setTimeout(() => { killer.kill("SIGKILL"); child.kill("SIGKILL"); finish(); }, 5_000);
+      killer.once("error", () => { child.kill("SIGKILL"); finish(); });
+      killer.once("close", () => finish());
     });
     return;
   }
@@ -88,19 +106,14 @@ export async function runProcess(request: ProcessRequest): Promise<ProcessResult
   let cancelled = false;
   const termination = (): void => { cancelled = true; void terminateProcessTree(child); };
   request.signal?.addEventListener("abort", termination, { once: true });
+  if (request.signal?.aborted) termination();
   const timer = setTimeout(() => { timedOut = true; void terminateProcessTree(child); }, request.timeoutMs);
-  let exitCode: number | null;
-  try {
-    exitCode = await waitForClose(child);
-  } catch {
-    exitCode = null;
-  } finally {
-    clearTimeout(timer);
-    request.signal?.removeEventListener("abort", termination);
-  }
+  const closed = await waitForClose(child, request.timeoutMs + 10_000);
+  clearTimeout(timer);
+  request.signal?.removeEventListener("abort", termination);
   return {
-    started: true,
-    exitCode,
+    started: !closed.spawnError,
+    exitCode: closed.exitCode,
     durationMs: Date.now() - startedAt,
     timedOut: timedOut || cancelled,
     stdout: captureText(stdout),

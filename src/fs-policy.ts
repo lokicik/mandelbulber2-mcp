@@ -165,7 +165,8 @@ export class FilesystemPolicy {
     await this.requireQuota();
     const workspaceId = randomUUID();
     const workspacePath = path.join(this.workRoot, "workspaces", workspaceId);
-    await mkdir(path.join(workspacePath, "output"), { recursive: true, mode: 0o700 });
+    await mkdir(workspacePath, { mode: 0o700 });
+    await mkdir(path.join(workspacePath, "output"), { mode: 0o700 });
     await mkdir(path.join(workspacePath, "profile"), { mode: 0o700 });
     const logicalScenePath = `workspaces/${workspaceId}/${destinationName}.fract`;
     return { workspaceId, logicalScenePath };

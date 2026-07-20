@@ -120,6 +120,8 @@ export class ToolService {
       schemaVersion: 1, timestamp: new Date().toISOString(), operationId,
       event: result.ok ? "completed" : "failed", tool, ok: result.ok,
       diagnosticCodes: result.diagnostics.map((diagnostic) => diagnostic.code),
+      ...(result.scene === undefined ? {} : { sceneSha256: result.scene.sha256 }),
+      ...(result.artifacts?.[0] === undefined ? {} : { artifactSha256: result.artifacts[0].sha256 }),
     });
     return result;
   }
@@ -150,7 +152,7 @@ export class ToolService {
       const diagnostics: Diagnostic[] = [];
       if (probe.process?.stdoutTruncated || probe.process?.stderrTruncated) diagnostics.push(createDiagnostic("warning", "PROCESS_OUTPUT_TRUNCATED", SAFE_MESSAGES.PROCESS_OUTPUT_TRUNCATED as string, "process"));
       if (!probe.versionMatched) {
-        const code = probe.process === undefined ? "EXECUTABLE_UNAVAILABLE" : probe.process.timedOut ? "PROCESS_TIMEOUT" : !probe.process.started ? "PROCESS_SPAWN_FAILED" : probe.process.exitCode !== 0 ? "PROCESS_NONZERO_EXIT" : "EXECUTABLE_VERSION_MISMATCH";
+        const code = probe.process === undefined ? (probe.admissionError ?? "EXECUTABLE_UNAVAILABLE") : probe.process.timedOut ? "PROCESS_TIMEOUT" : !probe.process.started ? "PROCESS_SPAWN_FAILED" : probe.process.exitCode !== 0 ? "PROCESS_NONZERO_EXIT" : "EXECUTABLE_VERSION_MISMATCH";
         diagnostics.push(createDiagnostic("error", code, SAFE_MESSAGES[code] as string, "process"));
       }
       return MandelbulberProbeOutputSchema.parse({

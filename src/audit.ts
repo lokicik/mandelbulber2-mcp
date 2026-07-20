@@ -10,6 +10,8 @@ export const AuditRecordSchema = z
     tool: ToolNameSchema.optional(),
     ok: z.boolean().optional(),
     diagnosticCodes: z.array(DiagnosticCodeSchema).max(100),
+    sceneSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    artifactSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   })
   .strict();
 

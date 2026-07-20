@@ -100,6 +100,7 @@ test("rejects an executable outside its configured root", () => {
         ...baseEnvironment(),
         [CONFIG_ENV.executableRoot]: absolute("install"),
         [CONFIG_ENV.executable]: absolute("other", "mandelbulber2.exe"),
+        [CONFIG_ENV.executableSha256]: "a".repeat(64),
       }),
     (error: unknown) =>
       error instanceof ConfigurationError && error.code === "CONFIG_EXECUTABLE_OUTSIDE_ROOT",
