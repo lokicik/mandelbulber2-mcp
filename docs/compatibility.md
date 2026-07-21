@@ -1,47 +1,67 @@
 # Mandelbulber MCP compatibility matrix
 
-Status: **authoritative compatibility summary**
-Last reconciled: **2026-07-21**
+Status: **authoritative compatibility summary**  
+Last reconciled: **2026-07-21**  
+Server release: **0.4.0**
 
-The server never assumes compatibility by version range. An exact adapter must
-admit the executable version, source baseline, settings ceiling, platform, and
-operation before it is exposed.
+The server never uses version ranges or a nearest-version fallback. An exact adapter must declare its CLI string, source commit/tag, settings ceiling, platform, catalog, operations, fixtures, and real-binary results.
 
 ## Engine adapters
 
-| Adapter | CLI version | Source | Platform | Profiles | Status |
+| Adapter | CLI/source | Platform | Verified operations | Production readiness |
+| --- | --- | --- | --- | --- |
+| `mandelbulber-2.34-windows` | exact `Mandelbulber 2.34`; tag `2.34`; commit `109fd69ae62f81ef199575d201a7f381fa5a5744` | Windows x64 | probe, inspect/clone, three scalar edits, camera edit, static validation, synchronous still, persistent finite still | functionally verified; dedicated-account, privileged reparse-point, and crash-orphan gates remain |
+| future Windows adapter | exact values required | Windows x64 | none | `pending` |
+| `mandelbulber-2.34-linux` | same source baseline; separate binary evidence required | Linux x64 | none | `pending` |
+
+The locally admitted executable has SHA-256 `234cd82629f47909e2aaa3446f10c691a2cccb081dfc093c962f0129e9892779`. This is evidence for the installed binary on this machine, not a universal official package allowlist.
+
+## Capability/profile matrix
+
+| Capability | preview | creative | production | advanced | restricted |
 | --- | --- | --- | --- | --- | --- |
-| `mandelbulber-2.34-windows` | exact `2.34` | tag `2.34`, commit `109fd69ae62f81ef199575d201a7f381fa5a5744` | Windows x64 | preview | `verified` |
-| Future 2.x adapter | exact version required | exact tag/commit required | Windows x64 | none until verified | `pending` |
-| `mandelbulber-2.34-linux` | exact `2.34` | same source baseline | Linux x64 | none | `pending` |
+| Stable six tools | enabled | enabled | enabled | enabled | enabled |
+| Template/workspace/schema/resources | enabled | enabled | enabled | enabled | enabled |
+| Three reviewed typed scalar records | enabled | enabled | enabled | enabled | enabled |
+| Semantic camera mutation | denied | enabled | enabled | enabled | enabled |
+| Persistent finite CPU PNG jobs | denied | denied | enabled | enabled | enabled |
+| Larger configurable production stills | no | no | pending | pending | pending |
+| Lights/materials/formula stack | pending | pending | pending | pending | pending |
+| Approved assets/animation/GPU/voxel | no | no | no | pending | pending |
+| Netrender/trusted code-bearing templates | no | no | no | no | blocked-upstream |
 
-The locally admitted Windows executable currently has SHA-256
-`234cd82629f47909e2aaa3446f10c691a2cccb081dfc093c962f0129e9892779`.
-That hash is machine/deployment evidence, not a universal package allowlist.
+Selecting a higher administrator ceiling does not register or enable a pending module.
 
-## Settings files
+## Settings-file compatibility
 
-| Condition | Inspect | Clone | Patch/validate/render |
+| Condition | Inspect | Clone | Mutate/validate/render |
 | --- | --- | --- | --- |
-| Valid Mandelbulber header, version `<=2.34` | yes | trusted roots only | managed provenance only |
-| Version newer than adapter ceiling | lexical report only where safe | no | no |
-| Unknown parameter in unchanged trusted template | lexical report | yes after lexical limits | only if complete provenance and profile policy pass |
-| Unknown or malformed out-of-band delta | report diagnostic | no | no |
-| Runtime script, custom formula, frames, or keyframes | lexical detection | trusted template may be copied | default profile rejects |
+| Valid v2 header with numeric version `<=2.34` | yes within lexical limits | trusted roots only | managed provenance and descriptor/profile policy only |
+| Version newer than 2.34 | safe lexical rejection/report | no | no |
+| Unknown record in unchanged trusted template | lexical metadata | clone permitted if static policy accepts template | never directly mutable; rendering may be rejected by the static subset |
+| Unknown/malformed out-of-band delta | diagnostic | no | no |
+| Scripts/custom formula/frames/keyframes | detected lexically | byte copy may be possible from trusted root | default/creative/production reject |
+| Duplicate or scripted target record | inspect reports | byte copy | mutation rejects |
 
-`fract_validate` is a conservative MCP subset. Mandelbulber 2.34 has no
-authoritative validation-only CLI.
+`fract_validate` remains an MCP `static-subset` result. Mandelbulber 2.34 has no authoritative validation-only CLI.
+
+## Workspace compatibility
+
+| Format | Read/status | Mutate | Upgrade |
+| --- | --- | --- | --- |
+| Manifest v1 | readable by compatible legacy paths | no new schema-driven mutation | explicit `workspace_upgrade` clones/replays into a new v2 workspace |
+| Manifest v2/catalog v1 | current | hash/revision-gated while active | not needed |
+| Unknown manifest/catalog | fail closed | fail closed | requires code and fixture review |
+
+All new clones use manifest v2. The v2 manifest pins adapter/catalog, template/scene hashes, revisioned edits, lifecycle, and admitted artifacts. Its current `capabilityProfile: "preview"` is a format baseline, not authority to exceed the server's configured profile ceiling.
 
 ## MCP contract compatibility
 
-- The six 0.1 tools and their result envelope remain supported through 1.x.
-- New output fields are additive and optional for older clients.
-- Manifest v1 remains readable. Manifest v2 is created only after the 0.2
-  migration ships.
-- Old workspaces are upgraded only by explicit clone-and-replay into a new
-  workspace.
-- Unknown engine versions, manifest versions, descriptor catalogs, or capability
-  profiles fail closed.
+- The original six tool names and shared envelope remain compatible through 1.x.
+- Version 0.4 registers 20 tools; additions do not weaken the six stable contracts.
+- Output evolution is additive. Inputs remain strict and reject unknown fields.
+- Resources use versioned exact adapter/category values and opaque workspace/artifact IDs.
+- Unknown engine, platform, adapter, manifest, catalog, profile, resource, or job record fails closed.
+- Absolute host paths, raw argv/environment, scripts, custom code, and network endpoints are never compatibility escape hatches.
 
-See [`implementation-plan.md`](implementation-plan.md) for adapter acceptance and
-future-version gates.
+See [tool-reference.md](tool-reference.md) for exact current schemas and [implementation-plan.md](implementation-plan.md) for future adapter gates.

@@ -1,36 +1,34 @@
 # Mandelbulber 2 MCP
 
-> A fail-closed MCP server for inspecting, cloning, safely patching, validating, and rendering preview images from Mandelbulber 2.34 `.fract` scenes.
+> A fail-closed stdio MCP server for managed Mandelbulber 2.34 scenes and verified PNG renders.
 
-![Version](https://img.shields.io/badge/version-0.1.0-2f81f7)
+![Version](https://img.shields.io/badge/version-0.4.0-2f81f7)
 ![Node](https://img.shields.io/badge/Node.js-24.12-5fa04e)
 ![Mandelbulber](https://img.shields.io/badge/Mandelbulber-2.34-e67e22)
+![Tests](https://img.shields.io/badge/tests-63_discovered-success)
 
-This first release deliberately controls a small, verified part of Mandelbulber. It works from trusted templates, preserves scene bytes outside approved edits, invokes the CLI without a shell, and verifies the generated PNG instead of trusting Mandelbulber's exit code or `Image saved` message.
+The server works from trusted templates, preserves bytes outside reviewed value spans, invokes an exact admitted executable without a shell, and validates render artifacts independently. Mandelbulber exit code zero and its `Image saved` message are never treated as proof of success.
 
-## What it can do
+## Current surface
 
-| Tool | Purpose |
-| --- | --- |
-| `mandelbulber_probe` | Verify the configured executable, SHA-256, and exact `2.34` version output |
-| `fract_inspect` | Read lexical header, sections, records, duplicates, scripts, and scene hash |
-| `fract_clone` | Create a byte-identical managed copy with a provenance manifest |
-| `fract_patch_safe` | Atomically edit existing `detail_level`, `image_width`, or `image_height` records |
-| `fract_validate` | Verify trusted-template provenance and the conservative static preview subset |
-| `fract_render_preview` | Render one bounded CPU/PNG still and verify signature, IHDR, dimensions, and hash |
+Version 0.4 exposes 20 strict tools:
 
-Animations, queues, netrender, GPU flags, runtime scripts, custom formula code, arbitrary parameter overrides, arbitrary scene paths, and final-resolution renders are not exposed.
+- six stable 1.x-compatible tools for probe, inspect, clone, safe patch, static validation, and synchronous preview rendering;
+- template discovery, an exact-adapter schema catalog, typed reads/patches, and semantic camera control;
+- manifest-v2 workspace list/status/diff/archive/delete plus explicit v1 upgrade-by-clone;
+- persistent finite render jobs with submit/status/cancel.
+
+Read-only MCP resources expose reviewed schemas and manifest-authorized artifacts/logs through opaque URIs. Dynamic lights, materials, formula-stack control, animations, GPU, voxel export, approved assets, netrender, and trusted code-bearing templates remain gated or blocked; they are not placeholder tools.
 
 ## Requirements
 
-- Node.js `24.12.x` (the repository includes `.nvmrc` for nvm-windows)
-- Mandelbulber `2.34`
-- A read-only trusted template directory
-- A separate writable work directory
+- Node.js `24.12.x` (see `.nvmrc`)
+- exact Mandelbulber CLI `2.34`
+- an administrator-reviewed executable SHA-256
+- disjoint trusted-template and private work roots
+- a dedicated restricted Windows account before production use
 
-The executable is administrator-configured; MCP clients cannot supply a command, path, argv, environment variable, or output destination.
-
-## Quick start
+## Build and test
 
 ```powershell
 nvm use 24.12.0
@@ -39,68 +37,45 @@ npm run check
 npm run build
 ```
 
-Create two disjoint directories, copy approved `.fract` templates into the template root, and configure the server:
+## Configure and start
 
 ```powershell
 $env:MANDELBULBER_EXECUTABLE = "C:\Program Files\Mandelbulber2\mandelbulber2.exe"
 $env:MANDELBULBER_EXECUTABLE_ROOT = "C:\Program Files\Mandelbulber2"
-$env:MANDELBULBER_EXECUTABLE_SHA256 = "<lowercase sha256>"
+$env:MANDELBULBER_EXECUTABLE_SHA256 = "<reviewed lowercase sha256>"
 $env:MANDELBULBER_TEMPLATE_ROOT = "C:\mandelbulber-mcp\templates"
 $env:MANDELBULBER_WORK_ROOT = "C:\mandelbulber-mcp\work"
+$env:MANDELBULBER_CAPABILITY_PROFILE = "preview"
 
 node .\dist\src\index.js
 ```
 
-The process uses stdio for MCP traffic. Keep stdout reserved for the protocol.
+The only transport is MCP stdio. Keep stdout reserved for protocol messages. The administrator profile ceiling is one of `preview`, `creative`, `production`, `advanced`, or `restricted`; a client cannot elevate it.
 
-## MCP client configuration
-
-Build first, then add a stdio server entry to your MCP client. Use absolute paths:
-
-```json
-{
-  "mcpServers": {
-    "mandelbulber2": {
-      "command": "C:\\Program Files\\nodejs\\node.exe",
-      "args": ["C:\\path\\to\\mandelbulber2-mcp\\dist\\src\\index.js"],
-      "env": {
-        "MANDELBULBER_EXECUTABLE": "C:\\Program Files\\Mandelbulber2\\mandelbulber2.exe",
-        "MANDELBULBER_EXECUTABLE_ROOT": "C:\\Program Files\\Mandelbulber2",
-        "MANDELBULBER_EXECUTABLE_SHA256": "<lowercase sha256>",
-        "MANDELBULBER_TEMPLATE_ROOT": "C:\\mandelbulber-mcp\\templates",
-        "MANDELBULBER_WORK_ROOT": "C:\\mandelbulber-mcp\\work"
-      }
-    }
-  }
-}
-```
-
-Logical template paths start with `templates/`; managed scenes are returned as `workspaces/<uuid>/<name>.fract`. A normal client workflow is:
+A normal preview workflow is:
 
 ```text
-probe → inspect template → clone → patch with expected SHA-256 → validate → render preview
+probe -> inspect template -> clone -> patch with hash/revision
+      -> validate -> render -> read verified artifact
 ```
 
-## Safety limits
+## Safety defaults
 
-- Exact supported CLI version: `2.34`
-- Preview dimensions: `5–512` per side, at most `262,144` pixels
-- Default preview: `320×240`; format: PNG only
-- One render at a time; fixed 120-second timeout
-- Maximum scene size: 8 MiB; bounded stdout/stderr capture: 64 KiB each
-- Managed clones only; expected-hash concurrency checks and replayable edit manifests
-- No shell invocation; timeout/cancellation terminates the process tree
+- exact adapter: `mandelbulber-2.34-windows`
+- PNG-only CPU stills, `5-512` per side and at most `262,144` pixels
+- one render at a time, fixed 120-second timeout
+- 8 MiB scene limit and 64 KiB stdout/stderr capture per stream
+- managed logical paths only; no client executable, argv, shell, environment, host path, endpoint, script, or formula source
+- hash/revision preconditions, byte-span edits, strict manifests/jobs, bounded audit/job storage, and process-tree termination
 
-Mandelbulber 2.34 on Windows can still resolve known profile directories outside environment-variable overrides. For production isolation, run this server and Mandelbulber under a dedicated restricted Windows account and grant that account access only to the executable, trusted templates, and managed work root.
+Mandelbulber 2.34 was observed resolving some Windows profile writes outside environment-variable overrides. The preview, camera, and finite-job paths are functionally verified, but production deployment remains blocked on a dedicated-account write inventory and privileged reparse-point tests.
 
-## Project status
+## Documentation
 
-`0.1.0` is a complete, deliberately narrow MVP. The automated suite covers contracts, filesystem boundaries, parser behavior, provenance replay, process timeout/capture, PNG verification, SDK tool registration, and the multi-tool MCP workflow. A gated integration test also exercises an installed Mandelbulber 2.34 executable.
-
-The source investigation and architecture rationale live in [docs/](docs/).
-Start with the authoritative [implementation-plan.md](docs/implementation-plan.md),
-then use the [operator-guide.md](docs/operator-guide.md),
-[tool-reference.md](docs/tool-reference.md),
-[compatibility.md](docs/compatibility.md), and
-[security-model.md](docs/security-model.md). The exact 2.34 implementation
-history remains in [implementation-plan-2.34.md](docs/implementation-plan-2.34.md).
+- [Master implementation plan](docs/implementation-plan.md)
+- [Operator guide](docs/operator-guide.md)
+- [Tool and resource reference](docs/tool-reference.md)
+- [Compatibility matrix](docs/compatibility.md)
+- [Security model](docs/security-model.md)
+- [Runtime verification matrix](docs/unresolved-tests.md)
+- [Exact 2.34 implementation history](docs/implementation-plan-2.34.md)

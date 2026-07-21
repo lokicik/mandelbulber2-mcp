@@ -1,630 +1,380 @@
 # Mandelbulber MCP master implementation plan
 
-Status: **authoritative living plan**
-Last reconciled: **2026-07-21**
-Current server release: **0.1.0**
-Current production adapter: **Mandelbulber 2.34 on Windows**
+Status: **authoritative living plan**  
+Last reconciled: **2026-07-21**  
+Current server release: **0.4.0**  
+Current adapter: **`mandelbulber-2.34-windows`**
 
-This is the sole authoritative roadmap for the standalone Mandelbulber MCP
-server. The exact 2.34 implementation history remains in
-[`implementation-plan-2.34.md`](implementation-plan-2.34.md). The older 2.35-dev
-documents are historical source evidence and do not expand the current runtime
-support contract.
+This is the sole product-wide source of truth. [implementation-plan-2.34.md](implementation-plan-2.34.md) is the exact adapter history, not a competing roadmap. Documents derived from the 2.35-dev source investigation are labeled historical evidence and do not expand runtime support.
 
 ## Status vocabulary
-
-Every capability and milestone uses one of these states:
 
 | Status | Meaning |
 | --- | --- |
 | `implemented` | Code exists and has automated coverage. |
-| `verified` | Implemented and exercised against the admitted real executable. |
-| `pending` | Approved design, not yet implemented or not fully tested. |
-| `blocked-upstream` | Requires a versioned Mandelbulber interface or new source evidence. |
-| `excluded` | Intentionally outside the product security boundary. |
+| `verified` | Implemented and exercised against the admitted real 2.34 executable or named platform fixture. |
+| `pending` | Approved design, but required implementation or acceptance gates remain. |
+| `blocked-upstream` | Safe completion requires a new upstream contract or missing authoritative evidence. |
+| `excluded` | Permanently outside this product's security boundary. |
 
-No proposed behavior is described as a Mandelbulber capability until its exact
-source and runtime behavior have been verified.
+Claims in this plan distinguish four evidence layers:
+
+1. **confirmed source behavior**: exact Mandelbulber source symbol/anchor;
+2. **confirmed runtime behavior**: observed against the admitted installed binary;
+3. **implemented MCP behavior**: current TypeScript contract and tests;
+4. **proposed/upstream behavior**: not exposed as a current capability.
 
 ## Product boundary
 
-The target is broad, safe control over persistent Mandelbulber scenes and finite
-render work. It is not remote desktop automation and is not an unrestricted
-wrapper around Mandelbulber.
+The target is broad, safe scene and render control, not desktop parity.
 
-Locked defaults:
+Locked decisions:
 
-- exact 2.34 support first, followed by explicit version adapters;
-- Windows production support first, Linux through a separate adapter;
-- stdio-only MCP transport;
-- persistent server-managed workspaces;
-- MCP resources for schemas, bounded logs, and artifacts;
-- administrator-controlled capability profiles;
-- standalone server with a proposed upstream machine interface;
-- no client-controlled executable, shell, argv, environment, host path, raw
-  override, code payload, network endpoint, or GUI action.
+- exact Mandelbulber 2.34 Windows adapter first;
+- new engine/platform adapters one exact version at a time;
+- stdio-only transport and persistent server-managed workspaces;
+- offline reviewed parameter catalogs;
+- MCP resources for schemas, logs, and artifacts;
+- administrator profile ceiling with no client elevation;
+- standalone server using file/CLI integration;
+- long-term upstream structured machine interface;
+- no GUI automation, arbitrary command, shell, executable, raw argv/override, environment, host path, network endpoint, script, or custom formula source from clients.
 
 ## Confirmed baseline
 
-### Source and executable
-
-| Item | Confirmed value | Status |
+| Item | Value | Status |
 | --- | --- | --- |
-| Source tag | `2.34` | `verified` |
-| Source commit | `109fd69ae62f81ef199575d201a7f381fa5a5744` | `verified` |
-| CLI version output | exact `Mandelbulber 2.34` | `verified` |
-| Windows file/product version | `2.34.1.0` | `verified` metadata only |
-| Installed executable SHA-256 | `234cd82629f47909e2aaa3446f10c691a2cccb081dfc093c962f0129e9892779` | `verified` for this machine |
-| Settings version ceiling | `2.34` | `implemented` |
-| Node runtime | `24.12.x` | `verified` |
+| Mandelbulber source | tag `2.34`, commit `109fd69ae62f81ef199575d201a7f381fa5a5744` | `verified` |
+| CLI identity | exact `Mandelbulber 2.34` | `verified` |
+| Local Windows file/product version | `2.34.1.0` | `verified` metadata |
+| Local executable SHA-256 | `234cd82629f47909e2aaa3446f10c691a2cccb081dfc093c962f0129e9892779` | `verified` for this machine only |
+| Settings ceiling | numeric `2.34` | `implemented` |
+| Node | `24.12.x` | `verified` |
+| MCP SDK | `1.29.0` | `implemented` |
+| Transport | stdio only | `implemented` |
+| Current tool inventory | 20 strict tools | `implemented` |
+| Current resource inventory | schema, artifact, log templates | `implemented` |
 
-The executable hash is deployment configuration, not a universal official
-package identity. Every deployment must explicitly admit its own reviewed hash.
+The executable hash is deployment admission data, not a universal package hash.
 
-### Current real acceptance evidence
+### Real acceptance completed
 
-The installed 2.34 executable has completed the production code path:
+The admitted executable has passed:
 
-1. executable admission and exact version probe;
-2. inspection of the trusted `mandelbulb_power_2.fract` template;
-3. byte-identical managed clone;
-4. `detail_level` mutation from `2` to `1`;
-5. static-subset validation and provenance replay;
-6. fixed 64x48 CPU PNG render;
-7. independent PNG signature, IHDR, dimension, size, and SHA-256 validation.
+- exact probe and executable identity admission;
+- trusted template inspection and byte-identical manifest-v2 clone;
+- `detail_level` mutation, static provenance validation, and 64x48 PNG render;
+- semantic camera/target/FOV mutation followed by a second real render;
+- persisted `render_submit` job followed to verified 64x48 artifact success.
 
-The most recent retained acceptance artifact was 64x48, 5,231 bytes, SHA-256
-`9bccb037e8e4fb1252f3d589c950c610d250f5f78b575467d2af1782801b71f1`.
-The artifact hash is evidence for that run, not a reproducibility requirement.
+Render success was established from a contained regular PNG with valid signature, IHDR, expected dimensions, bounded size, and captured SHA-256. Exit code and stdout were diagnostic only.
 
-The automated suite currently has 39 tests: 37 pass normally and two are gated
-or privilege-dependent. The real-binary gated test passes when explicitly
-enabled. `npm audit --omit=dev` reported zero vulnerabilities at the last
-reconciliation.
+Current automated suite: 63 tests, 60 pass in the normal run, two real-binary tests are gated, and one symlink test skips without Windows privilege. Both gated tests pass when enabled. Production dependency audit currently reports two moderate and zero high/critical advisories; both moderate findings are the transitive Hono static-server advisory through the MCP SDK and are not reachable through this stdio-only server. They remain documented until the SDK updates its dependency range.
 
 ### Confirmed runtime limitations
 
-- Still-render exit zero and `Image saved` text are not authoritative success.
-- The requested `--logfilepath` file was absent in observed 2.34 runs.
-- Windows known-folder resolution ignored `HOME`, `USERPROFILE`, `APPDATA`, and
-  related environment-only profile redirection.
-- Production isolation therefore requires a dedicated restricted Windows
-  account and an inventory of all writes.
-- `--touch` rewrites its input and is never a validation operation.
-- Mandelbulber's common queue is persistent and is not a finite MCP job queue.
-- Mandelbulber exposes no authoritative validation-only CLI or complete public
-  machine-readable parameter schema.
+- Missing scenes, unknown overrides/records, and output-save failures can still exit zero or produce plausible images.
+- Requested `--logfilepath` was absent in observed 2.34 renders.
+- `--touch` rewrites valid input and hung on a malformed disposable input.
+- Environment-only Windows profile redirection did not contain all Mandelbulber writes.
+- Mandelbulber common queue mode is persistent, not a finite job mechanism.
+- No authoritative validation-only CLI or complete public schema exists.
+- A PID persisted across a server crash cannot safely prove ownership after restart.
 
 ## Capability matrix
 
-| Capability | Public surface | Default profile | Status | Notes |
+| Capability | Surface | Minimum profile | Status | Current boundary |
 | --- | --- | --- | --- | --- |
-| Exact executable probe | `mandelbulber_probe` | preview | `verified` | Exact version and configured SHA-256 required. |
-| Lexical scene inspection | `fract_inspect` | preview | `implemented` | Does not claim semantic validity. |
-| Trusted template clone | `fract_clone` | preview | `implemented` | Byte-identical with manifest v1 provenance. |
-| Three safe edits | `fract_patch_safe` | preview | `implemented` | Existing unique unscripted records only. |
-| Static-subset validation | `fract_validate` | preview | `implemented` | Exact provenance replay; no upstream validation claim. |
-| Bounded CPU PNG preview | `fract_render_preview` | preview | `verified` | Synchronous, one render, 120 seconds maximum. |
-| Template discovery | `template_list` | preview | `pending` | Read-only logical metadata. |
-| Persistent workspace lifecycle | `workspace_*` | preview | `pending` | Manifest v2 and archive-first deletion. |
-| Parameter descriptor catalog | `scene_schema` resource/tool | creative | `pending` | Offline generated and source-reviewed. |
-| Typed parameter reads | `scene_get` | creative | `pending` | Schema-driven, no dynamic guessing. |
-| General safe batch edits | `scene_patch` | creative | `pending` | Reviewed descriptors only. |
-| Semantic camera control | `camera_set` | creative | `pending` | Camera/target/FOV consistency. |
-| Dynamic lights | `light_manage` | creative | `pending` | Reviewed suffix catalog only. |
-| Materials | `material_manage` | creative | `pending` | Reviewed material catalog only. |
-| Formula stack | `formula_stack_set` | creative | `pending` | Requires formula applicability catalog. |
-| Finite render jobs | `render_submit/status/cancel` | production | `pending` | Server scheduler; never common queue mode. |
-| Larger CPU stills | render jobs | production | `pending` | Administrator budgets. |
-| External assets | asset registry + render jobs | advanced | `pending` | Approved read-only asset roots and hashes. |
-| Flight/keyframe animation | finite render jobs | advanced | `pending` | Exact adapter/runtime gate required. |
-| GPU/OpenCL | finite render jobs | advanced | `pending` | Separate hardware/cost policy. |
-| Voxel export | finite render jobs | advanced | `pending` | Separate format and quota policy. |
-| Netrender | restricted jobs | restricted | `blocked-upstream` | Admin endpoints only; no client network input. |
-| Trusted script/custom-formula templates | restricted jobs | restricted | `blocked-upstream` | Immutable admitted hashes; no client code. |
-| Arbitrary raw overrides | none | none | `excluded` | Not typed, not reliably validated. |
-| Mandelbulber common queue | none | none | `excluded` | Indefinitely persistent process. |
-| GUI automation | none | none | `excluded` | Existing file/CLI surfaces are safer. |
-| Remote HTTP/multi-user transport | none | none | `excluded` from this product | Requires a separate auth/tenant design. |
+| Exact executable probe | `mandelbulber_probe` | preview | `verified` | exact SHA/version, no client path |
+| Lexical inspection | `fract_inspect` | preview | `implemented` | no semantic-validity claim |
+| Trusted clone | `fract_clone` | preview | `implemented` | byte-identical, manifest v2 |
+| Legacy safe patch | `fract_patch_safe` | preview | `implemented` | three existing unique unscripted records |
+| Static validation | `fract_validate` | preview | `implemented` | provenance/static subset only |
+| Synchronous CPU PNG | `fract_render_preview` | preview | `verified` | 5-512, 262,144 pixels, 120 seconds |
+| Template discovery | `template_list` | preview | `implemented` | bounded logical metadata |
+| Workspace lifecycle | `workspace_*` | preview | `implemented` | status/diff/archive/token-delete/v1 upgrade |
+| Reviewed catalog | `scene_schema` tool/resource | preview | `implemented` | catalog v1, ten descriptors |
+| Typed scalar reads | `scene_get` | preview | `implemented` | detail/width/height |
+| Typed scalar batch patch | `scene_patch` | preview | `implemented` | detail/width/height |
+| Semantic camera | `camera_set` | creative | `verified` | complete existing camera record group |
+| Artifact/log resources | MCP resources | preview | `implemented` | opaque IDs, manifest authorization |
+| Persistent finite still jobs | `render_submit/status/cancel` | production | `verified` | same render limits as preview |
+| Job cancellation and disconnect | `render_cancel`/stdio lifecycle | production | `verified` | real PID exit, no output/resource leakage |
+| Crash recovery | startup job scan | production | `implemented` | marks interrupted; does not kill stale PID |
+| Larger administrator presets | render jobs | production | `pending` | no configurable budgets yet |
+| Dynamic lights | `light_manage` | creative | `pending` | no complete reviewed suffix catalog |
+| Materials | `material_manage` | creative | `pending` | no complete reviewed catalog |
+| Formula stack/applicability | `formula_stack_set` | creative | `pending` | applicability evidence incomplete |
+| Approved external assets | future asset registry | advanced | `pending` | no client paths/downloads |
+| Finite flight/keyframe animation | future jobs | advanced | `pending` | runtime/cleanup gates incomplete |
+| GPU/OpenCL | future jobs | advanced | `pending` | hardware policy/CI absent |
+| Voxel export | future jobs | advanced | `pending` | validator/quota absent |
+| Netrender | restricted worker | restricted | `blocked-upstream` | admin endpoints only if ever enabled |
+| Trusted script/custom formula templates | restricted worker | restricted | `blocked-upstream` | immutable admin hashes only |
+| Arbitrary overrides/argv/commands | none | none | `excluded` | permanent |
+| Mandelbulber common queue | none | none | `excluded` | permanent |
+| GUI automation | none | none | `excluded` | permanent |
+| Remote HTTP/multi-user service | none | none | `excluded` | separate future product |
 
-## Version compatibility model
+## Exact compatibility model
 
-### Adapter registry
+The registry contains one immutable adapter: `mandelbulber-2.34-windows`.
 
-Every engine adapter is immutable release data containing:
+Each adapter must pin:
 
-- `adapterId` and exact CLI version string;
-- reviewed executable hashes or deployment admission policy;
-- source tag/commit and settings-version ceiling;
-- supported CLI operations and fixed argv builders;
-- parameter descriptor catalog and formula applicability data;
-- capability-profile ceiling;
-- fixture hashes and real-binary acceptance evidence;
-- platform-specific process and filesystem implementation.
+- exact CLI version string and settings ceiling;
+- source tag/commit and platform;
+- reviewed executable admission policy/hashes;
+- supported fixed CLI operations;
+- descriptor catalog version and source anchors;
+- fixtures and real-binary acceptance results;
+- platform filesystem/process implementation.
 
-The runtime selects an adapter only after executable hash and exact version
-admission. Unknown versions fail closed. There is no `>=`, prefix, patch-family,
-or nearest-version fallback.
+Unknown values fail closed. No range, prefix, family, or nearest-version matching is allowed. Windows and Linux are separate adapters even at the same Mandelbulber version.
 
-### Initial adapter
+## Parameter catalog
 
-`mandelbulber-2.34-windows` is the only production adapter until another adapter
-passes the complete source, fixture, adversarial, and real-binary suite.
+Catalog v1 contains ten source-anchored descriptors:
 
-### Workspace compatibility
+- preview scalar records: `detail_level`, `image_width`, `image_height`;
+- camera records: `camera`, `target`, `camera_top`, `camera_rotation`, `camera_distance_to_target`, `fov`, `perspective_type`.
 
-- Existing manifest v1 workspaces remain readable and renderable through the
-  current six tools.
-- New clones switch to manifest v2 after the 0.2 migration ships.
-- Manifest v2 records adapter ID, capability profile, schema/catalog version,
-  asset manifest, revision history, job history references, and retention state.
-- No automatic in-place v1 rewrite occurs.
-- An explicit upgrade operation creates a new v2 workspace by cloning and
-  replaying verified v1 edits, then compares the result byte-for-byte.
-- The original v1 workspace remains unchanged.
+Every descriptor records canonical name, section, type, default, upstream bounds, stricter MCP bounds where applicable, enum values, serialization, applicability, risk tier, mutability, and exact source anchor.
 
-## Security profiles
+The catalog is offline release data. The installed binary is never trusted to generate policy at startup. A future catalog pipeline must extract exact registrations, dynamic registrars, and formula metadata, then require human-reviewed snapshots and real fixtures. Unknown or incomplete descriptors remain inspect-only.
 
-Profiles are ordered. The administrator configures the server ceiling; a client
-cannot elevate it.
+## Workspace model
 
-| Profile | Permitted behavior | Default limits |
-| --- | --- | --- |
-| `preview` | Current six tools, resources, template/workspace reads, CPU PNG preview | 5-512 per side, 262,144 pixels, one render, 120 seconds |
-| `creative` | Reviewed camera/render/light/material/formula mutations | Same render limits as preview until submitted as a job |
-| `production` | Persistent CPU still jobs and larger administrator-bounded outputs | Configured pixels, time, memory, disk, retention, concurrency |
-| `advanced` | Finite animation, GPU, voxel, and approved assets | Separate per-capability budgets and hardware admission |
-| `restricted` | Admin-defined netrender and immutable trusted code-bearing templates | Dedicated worker/account/network allowlist only |
+New clones use manifest v2. Manifest v1 remains readable and is upgraded only by explicit clone-and-replay.
 
-Permanent invariants at every profile:
+Manifest v2 records:
 
-- no shell invocation;
-- no client executable, absolute host path, raw argv, environment, network
-  endpoint, script, formula source, or arbitrary override;
-- no writes outside managed work/profile roots;
-- no template mutation;
-- no scene mutation without exact hash and revision preconditions;
-- no render success without independently verified artifacts;
-- bounded diagnostics, resources, audit, storage, execution, and concurrency;
-- process-tree cleanup on timeout, cancellation, disconnect, and shutdown.
+- UUID, creation time, exact adapter/catalog;
+- immutable template logical path, identity, and SHA-256;
+- current scene logical path, initial/current hashes, revision;
+- approved value-span edit ledger;
+- active/archived lifecycle;
+- admitted image/log artifacts with opaque IDs and hashes.
 
-## Stable 0.1 public contract
+The current manifest `capabilityProfile: "preview"` is a format baseline. Authorization always comes from the server's configured profile ceiling.
 
-The six current tools and shared result envelope remain backward compatible
-through 1.x. New fields are additive and optional for 0.1 clients.
+Mutations require current hash and revision where exposed. Only approved value spans change; no custom canonical serializer rewrites the full scene. Archive makes a workspace immutable. Delete requires a fresh five-minute token and a complete managed-tree link/identity scan. Templates cannot be overwritten or deleted.
 
-The shared envelope retains:
+## Public interfaces
 
-- `ok`;
-- `operationId`;
-- exact admitted Mandelbulber version or `null`;
-- bounded diagnostics;
-- logical scene path/hash/size;
-- bounded process metadata;
-- verified artifact metadata.
+### Stable through 1.x
 
-Future additive fields include `adapterId`, `manifestVersion`, `revision`,
-`capabilityProfile`, `job`, and opaque resource links. Absolute host paths remain
-forbidden.
+The original six names and shared result envelope remain compatible:
 
-## Planned public interfaces
+- `mandelbulber_probe`
+- `fract_inspect`
+- `fract_clone`
+- `fract_patch_safe`
+- `fract_validate`
+- `fract_render_preview`
 
-### Discovery and resources
+### Current additive tools
 
-#### `template_list`
+- discovery/schema: `template_list`, `scene_schema`;
+- typed scene: `scene_get`, `scene_patch`, `camera_set`;
+- workspace: `workspace_list`, `workspace_status`, `workspace_diff`, `workspace_archive`, `workspace_delete`, `workspace_upgrade`;
+- jobs: `render_submit`, `render_status`, `render_cancel`.
 
-Lists regular admitted `.fract` files below configured template roots. Inputs are
-optional logical prefix and bounded page token. Output includes logical path,
-size, SHA-256, header version/format, and lexical safety summary. It never returns
-host paths or recursively follows links.
+See [tool-reference.md](tool-reference.md) for exact schemas and failure modes.
 
-#### `scene_schema`
-
-Queries the selected adapter catalog by category, formula, or canonical name.
-Each descriptor returns type/default/bounds/enum/applicability/mutability/risk and
-source anchors. Unsupported descriptors are explicitly `inspect-only`.
-
-Equivalent read-only MCP resources:
+### Current resources
 
 ```text
-mandelbulber://schema/{adapterId}/{category}
+mandelbulber://schema/{adapter}/{category}
 mandelbulber://workspace/{workspaceId}/artifact/{artifactId}
 mandelbulber://workspace/{workspaceId}/log/{logId}
 ```
 
-Resource identifiers are opaque or validated adapter/category IDs. Resource
-reads re-admit the backing regular file, enforce workspace authorization and
-size limits, validate MIME/content, and expose no host path.
+Reads re-admit regular files, verify manifest authorization/hash/size/MIME, enforce bounded content, and expose no host path.
 
-### Workspace lifecycle
+## Capability profiles
 
-- `workspace_list`: bounded metadata and pagination.
-- `workspace_status`: manifest version, adapter, revision, hashes, validation,
-  jobs, artifacts, quota, and archive state.
-- `workspace_diff`: exact approved value-token changes from the trusted template.
-- `workspace_archive`: marks a workspace immutable and returns a short-lived,
-  single-use deletion token.
-- `workspace_delete`: accepts workspace ID, expected revision/hash, and deletion
-  token; rechecks containment and identity, then deletes only that archived
-  workspace.
-- `workspace_upgrade`: clones a v1 workspace into a new v2 workspace and verifies
-  exact replay; never edits or deletes the source.
+Profiles are ordered ceilings. Clients cannot select or raise them.
 
-### Schema-driven scene control
+| Profile | Implemented effect | Status |
+| --- | --- | --- |
+| `preview` | stable tools, discovery/workspaces/resources, three scalar descriptors, synchronous PNG | `verified` render path |
+| `creative` | preview plus semantic camera | `verified` |
+| `production` | creative plus persistent finite CPU PNG jobs under preview limits | `verified` core; hardening pending |
+| `advanced` | currently same registered surface as production; planned asset/animation/GPU/voxel modules remain absent | `pending` |
+| `restricted` | currently same registered surface as production; no netrender/code module exists | `blocked-upstream` additions |
 
-#### `scene_get`
+Permanent invariants:
 
-Inputs: managed scene path, expected hash, category, and optional canonical-name
-filter. Output: typed values, raw value tokens, record locations, descriptor IDs,
-revision, and diagnostics. Unknown records remain visible as lexical metadata but
-are never treated as typed parameters.
+- shell is always false;
+- no client command, executable, raw flags, environment, host path, endpoint, script, or custom code;
+- no template write and no unmanaged scene render;
+- strict path containment plus symlink/junction/hard-link/identity checks;
+- fixed PNG format and bounded dimensions/time/concurrency;
+- independently verified artifacts;
+- bounded streams, resources, audit, job records, and workspace growth;
+- process-tree termination for known live children on timeout/cancel/shutdown.
 
-#### `scene_patch`
+## Finite job architecture
 
-Inputs: managed scene path, expected hash, expected revision, and a bounded list
-of descriptor/value changes. The adapter validates type, bounds, enum,
-applicability, category/profile access, record uniqueness, and serialization.
-Only existing value spans are modified unless a semantic dynamic-object tool has
-an adapter-reviewed insertion/deletion algorithm.
+Job records live under `work-root/jobs/<jobId>.json`, separate from workspace manifests. The record is strict, atomic, create-new/replace, hard-link rejected, at most 256 KiB, and the store is capped at 64 MiB/10,000 records.
 
-`fract_patch_safe` delegates to this core for its three legacy descriptors once
-the 0.3 catalog is available.
+Submission persists:
 
-#### Semantic tools
+- scene logical path, exact hash/revision, workspace, adapter/profile;
+- fixed internal argv and admitted executable hash;
+- dimensions/format/timeout/output reservation;
+- timestamps, phase, cancellation request;
+- bounded process/diagnostic result and verified artifact identity.
 
-- `camera_set`: reviewed camera, target, top vector, rotation, distance, FOV, and
-  perspective changes; rejects inconsistent or non-finite geometry.
-- `light_manage`: list/create/patch/remove numbered lights using the exact dynamic
-  registrar suffix catalog and deterministic placement rules.
-- `material_manage`: list and patch existing reviewed material fields; creation
-  or removal ships only after canonical byte fixtures exist.
-- `formula_stack_set`: reviewed formula IDs, slot state, shared transforms, and
-  formula-applicable parameters. No parameter is writable merely because it
-  exists in the superset fractal registry.
+The scheduler, not Mandelbulber `--queue`, owns finite concurrency. Current concurrency is one. Success points to a manifest-authorized artifact resource.
 
-Each semantic tool uses the same expected-hash/revision transaction and produces
-a byte-diff proof plus manifest revision.
+Normal timeout/cancellation/shutdown kills the known child tree. On restart, queued work may resume only under a sufficient administrator profile; a record left running becomes failed with `JOB_INTERRUPTED`. The stale PID is not killed after restart. Windows Job Object integration or an upstream ownership primitive is required before crash-orphan cleanup can be production-verified.
 
-### Finite render jobs
+Current 0.4 limitations:
 
-#### `render_submit`
+- no idempotency key;
+- manifest artifact admission and terminal job persistence use separate atomic files, so their crash window still needs a recovery journal/quarantine policy;
+- no quarantine/partial-output retention state;
+- no larger configurable production preset;
+- phase-level progress only;
+- unclean-crash descendant ownership remains unproved;
+- forced process crash can leave an unowned Mandelbulber process.
 
-Inputs reference a validated workspace revision, server-defined render preset,
-output basename, and optional client idempotency key. Clients do not supply argv,
-paths, executable, environment, arbitrary dimensions, or timeout. Output returns
-an opaque `jobId`, accepted profile, effective bounded preset, and scene hash.
+## Security architecture
 
-#### `render_status`
+Administrator configuration supplies canonical executable/root/hash, template root, work root, and profile ceiling. Client schemas accept only logical paths, UUIDs, safe basenames, reviewed enum/name values, finite numbers, hashes, and revisions.
 
-Returns state (`queued`, `starting`, `running`, `cancelling`, `succeeded`,
-`failed`, `cancelled`, or `orphan-recovered`), bounded progress when trustworthy,
-process metadata, diagnostics, and resource links.
+Required controls already implemented include:
 
-#### `render_cancel`
+- argv-array spawning without a shell;
+- exact executable re-admission/hash/version;
+- disjoint canonical roots and safe logical path grammar;
+- link/hard-link and file-identity checks;
+- create-new clones, atomic scene/manifest/job replacement;
+- expected hash/revision preconditions and provenance replay;
+- fixed render policy, one slot, timeout, bounded capture;
+- independent PNG and resource verification;
+- archive/token deletion and template immutability;
+- strict audit/job quotas and bounded public diagnostics;
+- process-tree termination for known active children.
 
-Requests cancellation for a queued/running job. It is idempotent, records the
-request, kills the process tree, waits for closure, verifies no descendants, and
-marks the terminal state. Partial artifacts are quarantined and never returned
-as successful resources.
+Production blockers remain:
 
-The server scheduler owns a finite persistent queue. Mandelbulber `--queue` is
-never used.
+- dedicated restricted Windows account write inventory;
+- privileged symlink/junction/reparse-point and race suite;
+- recovery/journaling for the manifest-artifact versus terminal-job crash window;
+- OS-enforced CPU/memory/disk/process containment;
+- verified crash-orphan ownership;
+- unclean-crash descendant ownership and OS-enforced containment tests.
 
-## Parameter catalog pipeline
-
-The catalog is generated offline, reviewed, and committed as adapter data. It is
-not dynamically trusted from an installed binary.
-
-Pipeline:
-
-1. parse exact 2.34 `InitParams()` and `InitFractalParams()` registrations;
-2. parse dynamic material, light, and primitive registrar functions;
-3. record names, types, defaults, range presence/values, enums, morph metadata,
-   ownership, serialization, and source anchors;
-4. trace formula classes to build an explicit formula-to-parameter applicability
-   table;
-5. classify every descriptor as inspect-only or writable and assign risk/profile;
-6. generate JSON catalog and TypeScript/Zod data;
-7. compare generated output to a reviewed golden snapshot;
-8. run canonical `.fract` round-trip/value-token fixtures and real renders;
-9. fail CI on unreviewed catalog drift.
-
-Environment-derived defaults are recorded as such and are not treated as stable
-portable constants. Missing public bound/applicability evidence keeps a
-descriptor inspect-only.
-
-## Workspace and job storage
-
-Managed layout:
-
-```text
-work-root/
-  audit.jsonl
-  workspaces/<uuid>/
-    manifest.json
-    <scene>.fract
-    output/
-    profile/
-    jobs/<job-id>.json
-    quarantine/
-```
-
-All metadata writes are create-new or atomic replacement with flush/close/hash
-verification. Jobs and manifests use strict versioned schemas. Startup recovery
-re-admits every nonterminal job, proves whether its process is absent, quarantines
-unverified artifacts, and records `orphan-recovered`; it never blindly resumes a
-Mandelbulber process.
-
-Artifact IDs are generated server-side and map through manifest data, never by
-concatenating client paths. Retention and quota enforcement archive or delete
-only verified managed workspaces and quarantine data.
-
-## Render capability policy
-
-### Preview and production stills
-
-- Preview remains CPU-only PNG and synchronous for compatibility.
-- Production stills use reviewed server presets and the finite job engine.
-- Each preset fixes format, dimension/pixel range, timeout, concurrency, output
-  count, retention, and adapter operation.
-- Exit code and stdout are diagnostic. Verified artifact structure and expected
-  dimensions are mandatory.
-
-### External assets
-
-Assets require configured read-only roots, regular-file admission, MIME/size
-limits, SHA-256 manifests, and adapter-reviewed parameter references. Clients
-select opaque admitted asset IDs, never paths. Remote downloads are outside the
-MCP server.
-
-### Animation
-
-Flight and keyframe support ships only after exact 2.34 runtime tests or a later
-adapter prove finite range, noninteractive overwrite behavior, output naming,
-cancellation, and exit behavior. Each animation request has fixed start/end/frame
-limits and a fresh output directory. Existing frames are never deleted by
-default.
-
-### GPU/OpenCL
-
-GPU support requires hardware/driver fingerprint admission, a dedicated worker
-profile, shader/kernel timeout policy, memory/concurrency budgets, cache
-inventory, CPU fallback rules, and separate real-hardware CI. A build advertising
-OpenCL does not automatically enable the advanced profile.
-
-### Voxel export
-
-Voxel output gets a separate tool/job mode, extension/content validator, byte
-quota, dimension limit, timeout, and resource MIME. It does not reuse PNG success
-logic.
-
-### Restricted capabilities
-
-Netrender endpoints, credentials, scripts, and custom formula source are never
-client inputs. Restricted workers can only use administrator-approved immutable
-configuration/template hashes under a dedicated account and network allowlist.
-These remain `blocked-upstream` until structured outcomes, cancellation, and
-profile isolation can be verified.
-
-## Upstream machine-interface proposal
-
-The preferred long-term integration is a versioned upstream CLI contract that
-provides:
-
-- JSON parameter schema with applicability and explicit range presence;
-- strict validation without mutation;
-- explicit profile/config/cache/log roots;
-- structured render initialization, execution, save results, diagnostics, and
-  stable exit codes;
-- finite animation operations;
-- progress and cancellation events;
-- a contract version independent from the GUI version.
-
-The standalone MCP remains the security and policy boundary. It does not link to
-Mandelbulber internals. Existing file/CLI adapters remain until the upstream
-contract is released and verified.
+See [security-model.md](security-model.md) for the threat model and [unresolved-tests.md](unresolved-tests.md) for the runtime matrix.
 
 ## Delivery roadmap
 
-### Phase 1 — truth reconciliation
+### Phase 1: documentation and truth reconciliation
 
-Status: `implemented` by the documentation reconciliation commit when all exit
-criteria below pass.
+Status: `verified`.
 
-Deliverables:
+The master plan, historical banners, 2.34 identity, runtime matrix, operator guide, tool reference, compatibility matrix, and README agree on current support.
 
-- this authoritative master plan;
-- historical/current banners in every investigation document;
-- current capability, version, profile, and release matrices;
-- runtime test matrix with evidence and remaining commands;
-- README links to master/operator/tool/security/compatibility documentation.
-
-Exit criteria:
-
-- one unambiguous master plan;
-- no document claims the executable is unavailable;
-- 2.35-dev claims are explicitly historical;
-- current 2.34 code/evidence and remaining tests are accurate.
-
-### Phase 2 — close 0.1 hardening gates
+### Phase 2: close 0.1 hardening gates
 
 Status: `pending`.
 
-Execute and record:
+Implemented evidence: invalid resolution/format, missing scene, unknown override/record, disposable touch, unavailable output, timeout/tree kill, hard-link rejection, audit bounds, cancellation race, quota contracts, and false-success artifact verification.
 
-- invalid resolution and format;
-- missing scene;
-- unknown override;
-- malformed/unknown records;
-- disposable `--touch` before/after hashes;
-- nonexistent/unwritable output destination false success;
-- requested/default log routing;
-- dedicated restricted Windows account write inventory;
-- privileged symlink, junction, hard-link, identity-race, and atomicity tests;
-- timeout, cancellation, descendant cleanup, shutdown, concurrency, quota, and
-  audit-size/redaction tests;
-- invalid/late-mutated/unexpected artifact corpus.
+Remaining exit gates: dedicated-account write inventory, privileged reparse/race suite, unclean-crash descendant ownership, and OS quota/containment evidence.
 
-Exit criteria:
+### Phase 3: workspace/schema/resource foundation (0.2)
 
-- no test can escape roots, alter templates, bypass provenance, orphan a process,
-  or produce success without a verified artifact;
-- all observed writes are within approved install/profile/work roots;
-- blocked privileged/account tests have exact commands and named owners rather
-  than silent skips.
+Status: `implemented`.
 
-### Phase 3 — 0.2 workspace/schema/resource foundation
+Manifest v2, v1 read/explicit upgrade, adapter/catalog metadata, workspace lifecycle, schema/artifact/log resources, template discovery, pagination, and cross-workspace authorization tests are present.
+
+### Phase 4: reviewed scene control (0.3)
 
 Status: `pending`.
 
-Implement the adapter registry, manifest v2, workspace lifecycle, read-only
-schema/artifact/log resources, template discovery, v1 read compatibility, and
-explicit upgrade-by-clone.
+Verified slices: three scalar descriptors and semantic camera. Remaining ordered slices: render-quality expansion, lights, materials, formula stack/applicability. Each needs complete source anchors, strict schema, byte-diff fixtures, malformed/boundary tests, and real renders.
 
-Exit criteria:
-
-- current six tools are unchanged for existing clients;
-- resources cannot read across workspaces or expose host paths;
-- v1 workspaces remain usable;
-- new workspaces are v2 and identify their exact adapter/catalog;
-- SDK tests cover every tool/resource and pagination boundary.
-
-### Phase 4 — 0.3 reviewed scene control
+### Phase 5: finite render jobs (0.4)
 
 Status: `pending`.
 
-Ship categories in this order:
+Implemented and real verified: submit/status/cancel contracts, persistence, scheduler, bounded status, fixed execution metadata, artifact linkage, cancellation race handling, staged-output cleanup, explicit PID termination, stdio disconnect shutdown, and interrupted-record recovery.
 
-1. camera and target;
-2. basic render quality;
-3. lights;
-4. materials;
-5. formula stack and reviewed formula parameters.
+Remaining exit gates: forced server-process crash/restart with descendant ownership, cross-file artifact/job recovery journaling, idempotency, quarantine/retention policy, and administrator-defined production budgets.
 
-Each category requires a complete reviewed catalog slice, source anchors, typed
-schemas, byte-diff fixtures, malformed/boundary tests, and real 2.34 renders.
-Unsupported descriptors remain inspect-only.
+### Phase 6: advanced execution (0.5+)
 
-### Phase 5 — 0.4 finite job engine
+Status: `pending` for approved assets/animation/GPU/voxel; `blocked-upstream` for netrender and trusted code-bearing templates.
+
+Each module receives a distinct contract, profile gate, cost model, artifact validator, platform fixture suite, and real acceptance. Mandelbulber common queue remains excluded.
+
+### Phase 7: version/platform expansion and 1.0
 
 Status: `pending`.
 
-Implement submit/status/cancel, persistence, idempotency, recovery, progress,
-budgets, artifact retention, quarantine, and process-tree cleanup. CPU stills ship
-first.
+Add exact adapters one version/platform at a time. Linux requires separate path, link, process-group, profile, package, and real-binary evidence. Release 1.0 only after the 2.34 production blockers, stable contracts, migrations, operator docs, and dependency review are complete.
 
-Exit criteria include forced shutdown/restart, duplicate submission,
-cancellation race, timeout, descendant, partial artifact, quota, and retention
-tests.
+## Verification strategy
 
-### Phase 6 — 0.5+ advanced execution
-
-Status: `pending` or `blocked-upstream` by capability.
-
-Add approved assets, finite flight/keyframe animation, GPU, and voxel as separate
-modules with separate policies and tests. Keep netrender and trusted code-bearing
-templates blocked until their restricted-worker gates pass. Never expose the
-common queue.
-
-### Phase 7 — version/platform expansion and 1.0
-
-Status: `pending`.
-
-Add exact adapters one version at a time. Add Linux only after filesystem,
-process-group, profile, packaging, and real-binary tests pass. Release 1.0 after
-the 2.34 adapter, stable contracts, migrations, operator docs, and production
-security gates are complete.
-
-## Test strategy
-
-### Unit and property tests
-
-- schemas, parsers, resource limits, serialization, descriptor catalogs;
-- byte-span preservation, replay, manifests, migrations, redaction;
-- numeric/vector/enum boundaries and formula applicability;
-- pagination, idempotency, retention, and state machines.
-
-### Filesystem tests
-
-- traversal, drive-relative, UNC, device namespaces, ADS, reserved names;
-- symlinks, junctions, reparse points, hard links, identity replacement, races;
-- create-new, atomic replace, interrupted writes, quota, archive/delete tokens;
-- template immutability and workspace/resource authorization.
-
-### Process tests
-
-- spawn failure, nonzero exit, output flooding, false success;
-- timeout, cancellation, descendants, disconnect, shutdown, recovery;
-- semaphore/concurrency, fixed argv, sanitized environment, executable
-  replacement, profile/output inventory.
-
-### Artifact tests
-
-- missing, empty, oversized, linked, late-mutated, malformed, wrong dimension,
-  unsupported MIME, unexpected files, partial/quarantined outputs.
-
-### Protocol tests
-
-- exact tools/resources, strict inputs and outputs, stable errors;
-- no stdout contamination, host paths, stack traces, code, endpoints, or secrets;
-- bounded content and `isError` behavior;
-- backward compatibility for all six 0.1 tools.
-
-### Real-binary tests
-
-Every adapter/profile requires a gated suite on a dedicated runtime account.
-Fixtures record executable hash, version, platform, source adapter, command
-operation, duration, process result, observed writes, artifact metadata, and
-cleanup result.
+- **Schemas/property tests:** strict inputs/outputs, parser limits, serialization, descriptors, manifests, jobs, redaction.
+- **Filesystem tests:** traversal, UNC/device/ADS/reserved names, links/junctions/reparse points, hard links, replacement races, atomicity, quota, authorization.
+- **Process tests:** spawn/nonzero/flood/false success, timeout/cancel/descendants, disconnect/shutdown/recovery, concurrency, fixed argv/environment.
+- **Artifact tests:** missing/empty/oversized/linked/mutated/malformed/wrong dimension/unexpected MIME or files.
+- **Parameter tests:** exact type/default/bounds/enum/serialization/applicability for each mutable descriptor.
+- **Protocol tests:** exact inventory, strict envelopes, `isError`, bounded payloads, no stdout contamination or host paths.
+- **Real-binary tests:** complete enabled-profile workflow per exact adapter under a dedicated account.
+- **Release checks:** reproducible `npm ci`, clean worktrees, full tests, zero high/critical production advisories, documented moderate reachability, residual risks, and meaningful commits without AI attribution.
 
 ## Release matrix
 
-| Release | Required scope | Status |
+| Release | Scope | Status |
 | --- | --- | --- |
-| `0.1.0` | Current six-tool bounded preview MVP | `implemented`; real path `verified`; hardening incomplete |
-| `0.1.x hardened` | All feasible Phase 2 gates | `pending` |
-| `0.2` | Adapter registry, manifest v2, workspace/resources/schema foundation | `pending` |
-| `0.3` | Reviewed schema-driven creative scene controls | `pending` |
-| `0.4` | Persistent finite CPU render jobs | `pending` |
-| `0.5+` | Separately gated advanced capabilities | `pending`/`blocked-upstream` |
-| `1.0` | Stable contracts, hardened 2.34, migrations, operator docs | `pending` |
+| `0.1.0` | six-tool bounded preview MVP | `verified` functionally |
+| `0.1.x hardening` | feasible Windows hardening gates | `pending` |
+| `0.2.0` | adapter/manifest-v2/workspace/schema/resources | `implemented` |
+| `0.3.0` | scalar scene controls and semantic camera | `verified` slices; full phase `pending` |
+| `0.4.0` | persistent finite CPU still jobs | `verified` core; production gates `pending` |
+| `0.5+` | isolated advanced modules | `pending`/`blocked-upstream` |
+| `1.0` | hardened 2.34 production contract | `pending` |
 
-Release checks for every version:
+## Upstream machine-interface proposal
 
-- clean upstream and MCP worktrees;
-- reproducible `npm ci` and full automated suite;
-- required real-binary/privileged matrices complete;
-- no unresolved high-severity production dependency issue;
-- no release blocker hidden as a skipped test;
-- documented residual risks and compatibility;
-- meaningful user-authored commits without AI attribution.
+The long-term preferred interface is a versioned Mandelbulber machine contract providing:
+
+- JSON parameter schema with explicit range presence and formula applicability;
+- strict validation without rewrite;
+- explicit profile/config/cache/log roots;
+- structured initialization, execution, save results, diagnostics, and exit codes;
+- finite animation operations;
+- cancellation/progress events and process ownership.
+
+The MCP remains standalone and retains its policy/resource boundary. It continues using the reviewed file/CLI adapter until an upstream contract is released and independently verified.
 
 ## Permanent exclusions
 
-These are not roadmap items:
-
 - GUI automation;
-- arbitrary shell commands or executable paths;
-- client-supplied raw argv, environment, absolute paths, network endpoints,
-  scripts, formula source, or arbitrary overrides;
-- complete custom `.fract` canonical serializer;
-- direct linking to Mandelbulber internal C++ objects as a public ABI;
-- silently accepting unverified Mandelbulber versions;
-- trusting exit zero, stdout, or claimed save paths as render success;
-- Mandelbulber common queue mode;
-- remote/multi-user HTTP transport inside this standalone local server.
+- arbitrary shell/command/executable;
+- client raw argv/override/environment/absolute path/network endpoint;
+- client scripts or custom formula source;
+- complete custom `.fract` serializer;
+- public linking to Mandelbulber's unstable internal C++ ABI;
+- accepting unknown versions;
+- trusting exit/stdout as render success;
+- Mandelbulber common queue;
+- remote multi-user HTTP transport in this standalone product.
 
-## Definition of product completion
+## Definition of 1.0 completion
 
-The MCP is complete at 1.0 when:
+The product is complete at 1.0 when:
 
-- the exact 2.34 Windows adapter passes all production gates;
-- the current six tools remain backward compatible;
-- managed workspaces, resources, schema, reviewed scene controls, and finite CPU
-  jobs are stable;
-- every enabled capability has a profile, descriptor/operation contract, cost
-  limits, threat model, fixtures, and real acceptance evidence;
-- every unsupported capability is visibly `pending`, `blocked-upstream`, or
-  `excluded` rather than implied;
-- no developer must repeat the source investigation to add a reviewed descriptor
-  or exact-version adapter.
+- the exact 2.34 Windows adapter passes all production blockers;
+- the six stable tools remain backward compatible;
+- manifest v2, resources, scalar/camera controls, and finite CPU jobs are stable;
+- every enabled capability has a profile, descriptor/operation catalog, cost limits, threat model, fixtures, and real acceptance;
+- unsupported work is explicitly `pending`, `blocked-upstream`, or `excluded`;
+- no client can inject a command, flag, environment, host path, endpoint, script, or code payload;
+- a contributor can add an exact descriptor/adapter without repeating the original source investigation.
