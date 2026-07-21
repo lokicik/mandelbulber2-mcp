@@ -217,6 +217,9 @@ export class FilesystemPolicy {
     if (before === undefined || !before.isFile()) {
       throw new PolicyError("PATH_WRONG_TYPE", "The requested path is not a regular file.");
     }
+    if (before.nlink !== 1n) {
+      throw new PolicyError("PATH_LINK_REJECTED", "Hard-linked files are not allowed.");
+    }
     if (before.size > BigInt(POLICY.maxSceneBytes)) {
       throw new PolicyError("SCENE_RESOURCE_LIMIT", "The scene exceeds the configured byte limit.");
     }
@@ -224,12 +227,12 @@ export class FilesystemPolicy {
     let bytes: Buffer;
     try {
       const opened = await handle.stat({ bigint: true });
-      if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino) {
+      if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino || opened.nlink !== 1n) {
         throw new PolicyError("PATH_LINK_REJECTED", "The file identity changed during admission.");
       }
       bytes = await handle.readFile();
       const after = await handle.stat({ bigint: true });
-      if (after.size !== opened.size || after.mtimeNs !== opened.mtimeNs) {
+      if (after.size !== opened.size || after.mtimeNs !== opened.mtimeNs || after.nlink !== 1n) {
         throw new PolicyError("PATH_LINK_REJECTED", "The file changed while it was being read.");
       }
       return Object.freeze({

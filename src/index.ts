@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { formatConfigurationError, loadConfigFromEnvironment } from "./config.js";
-import { createMcpServer } from "./server.js";
+import { createMcpServer, shutdownMcpServer } from "./server.js";
 
 export async function runStdioServer(): Promise<void> {
   const config = loadConfigFromEnvironment();
@@ -13,6 +13,7 @@ export async function runStdioServer(): Promise<void> {
   const shutdown = async (): Promise<void> => {
     if (closing) return;
     closing = true;
+    await shutdownMcpServer(server);
     await server.close();
   };
 

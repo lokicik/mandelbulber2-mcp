@@ -3,11 +3,12 @@ import test from "node:test";
 import { loadConfigFromEnvironment } from "../src/config.js";
 import { ToolService } from "../src/tool-service.js";
 import { FoundationService } from "../src/foundation-service.js";
+import { JobService } from "../src/job-service.js";
 
 const enabled = process.env.MANDELBULBER_RUN_REAL_TEST === "1";
 
 test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled }, async () => {
-  const config = { ...loadConfigFromEnvironment(), capabilityProfile: "creative" as const };
+  const config = { ...loadConfigFromEnvironment(), capabilityProfile: "production" as const };
   const service = await ToolService.create(config);
   const foundation = await FoundationService.create(config);
   const probe = await service.probe();
@@ -59,4 +60,29 @@ test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled
   });
   assert.equal(cameraRender.ok, true, JSON.stringify(cameraRender.diagnostics));
   assert.equal((await service.foundation.status(workspaceId)).artifactCount, 2);
+
+  const jobs = await JobService.create(config, service);
+  try {
+    const submitted = await jobs.submit({
+      adapterId: "mandelbulber-2.34-windows",
+      scenePath: camera.scene.path,
+      expectedSha256: camera.scene.sha256,
+      expectedRevision: 2,
+      width: 64,
+      height: 48,
+      outputName: "job-preview",
+    });
+    assert.equal(submitted.ok, true, JSON.stringify(submitted.diagnostics));
+    assert.ok(submitted.job);
+    let state = await jobs.status({ jobId: submitted.job.jobId });
+    for (let attempt = 0; attempt < 200 && (state.job?.state === "queued" || state.job?.state === "running"); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      state = await jobs.status({ jobId: submitted.job.jobId });
+    }
+    assert.equal(state.job?.state, "succeeded", JSON.stringify(state.job?.diagnostics));
+    assert.equal(state.job?.artifact?.width, 64);
+    assert.equal(state.job?.artifact?.height, 48);
+  } finally {
+    await jobs.shutdown();
+  }
 });

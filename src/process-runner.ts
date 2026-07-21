@@ -20,6 +20,7 @@ export interface ProcessRequest {
   readonly env: NodeJS.ProcessEnv;
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
+  readonly onSpawn?: (pid: number) => void;
 }
 
 interface Capture { readonly chunks: Buffer[]; bytes: number; truncated: boolean }
@@ -53,8 +54,8 @@ function waitForClose(child: ChildProcess, hardLimitMs: number): Promise<CloseRe
   });
 }
 
-async function terminateProcessTree(child: ChildProcess): Promise<void> {
-  if (child.pid === undefined) return;
+async function terminateProcessId(pid: number): Promise<void> {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return;
   if (process.platform === "win32") {
     const systemRoot = process.env.SystemRoot ?? process.env.WINDIR ?? "C:\\Windows";
     const taskkill = path.join(systemRoot, "System32", "taskkill.exe");
@@ -66,18 +67,24 @@ async function terminateProcessTree(child: ChildProcess): Promise<void> {
         clearTimeout(timer);
         resolve();
       };
-      const killer = spawn(taskkill, ["/PID", String(child.pid), "/T", "/F"], {
+      const killer = spawn(taskkill, ["/PID", String(pid), "/T", "/F"], {
         shell: false, windowsHide: true, stdio: "ignore",
       });
-      const timer = setTimeout(() => { killer.kill("SIGKILL"); child.kill("SIGKILL"); finish(); }, 5_000);
-      killer.once("error", () => { child.kill("SIGKILL"); finish(); });
-      killer.once("close", () => finish());
+      const timer = setTimeout(() => { killer.kill("SIGKILL"); finish(); }, 5_000);
+      killer.once("error", finish);
+      killer.once("close", finish);
     });
     return;
   }
-  try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill("SIGTERM"); }
+  try { process.kill(-pid, "SIGTERM"); } catch { try { process.kill(pid, "SIGTERM"); } catch {} }
   await new Promise((resolve) => setTimeout(resolve, 250));
-  try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
+  try { process.kill(-pid, "SIGKILL"); } catch { try { process.kill(pid, "SIGKILL"); } catch {} }
+}
+
+async function terminateProcessTree(child: ChildProcess): Promise<void> {
+  if (child.pid === undefined) return;
+  await terminateProcessId(child.pid);
+  if (child.exitCode === null) child.kill("SIGKILL");
 }
 
 export async function runProcess(request: ProcessRequest): Promise<ProcessResult> {
@@ -100,6 +107,7 @@ export async function runProcess(request: ProcessRequest): Promise<ProcessResult
       stdout: "", stderr: "", stdoutTruncated: false, stderrTruncated: false,
     };
   }
+  if (child.pid !== undefined) request.onSpawn?.(child.pid);
   child.stdout?.on("data", (chunk: Buffer) => captureChunk(stdout, chunk));
   child.stderr?.on("data", (chunk: Buffer) => captureChunk(stderr, chunk));
   let timedOut = false;

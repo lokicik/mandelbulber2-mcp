@@ -24,6 +24,7 @@ import { FractError } from "./fract.js";
 import { FoundationStore } from "./foundation-store.js";
 import { FilesystemPolicy, PolicyError } from "./fs-policy.js";
 import { IMPLEMENTATION_BASELINE_COMMIT, MandelbulberRuntime } from "./mandelbulber.js";
+import type { ProcessExecutor } from "./mandelbulber.js";
 import type { ProcessResult } from "./process-runner.js";
 import { SceneStore } from "./scene-store.js";
 import { withWorkspaceLock } from "./workspace-lock.js";
@@ -104,12 +105,15 @@ export class ToolService {
     readonly audit: AuditLogger,
   ) {}
 
-  static async create(config: ServerConfig): Promise<ToolService> {
+  static async create(config: ServerConfig, execute?: ProcessExecutor): Promise<ToolService> {
     const policy = await FilesystemPolicy.create(config);
     const scenes = new SceneStore(policy);
+    const runtime = execute === undefined
+      ? new MandelbulberRuntime(config, policy)
+      : new MandelbulberRuntime(config, policy, execute);
     return new ToolService(
       policy, scenes, new FoundationStore(policy, scenes),
-      new MandelbulberRuntime(config, policy), new AuditLogger(policy),
+      runtime, new AuditLogger(policy),
     );
   }
 
@@ -237,13 +241,13 @@ export class ToolService {
     }, (operationId, diagnostic) => FractValidateOutputSchema.parse({ ok: false, operationId, mandelbulberVersion: null, diagnostics: [diagnostic] }));
   }
 
-  async render(input: FractRenderPreviewInput, signal?: AbortSignal): Promise<RenderOutput> {
+  async render(input: FractRenderPreviewInput, signal?: AbortSignal, onSpawn?: (pid: number) => void): Promise<RenderOutput> {
     const workspaceId = input.scenePath.split("/")[1];
     if (workspaceId === undefined) throw new Error("PATH_INVALID_LOGICAL");
-    return withWorkspaceLock(workspaceId, () => this.renderUnlocked(input, signal));
+    return withWorkspaceLock(workspaceId, () => this.renderUnlocked(input, signal, onSpawn));
   }
 
-  private async renderUnlocked(input: FractRenderPreviewInput, signal?: AbortSignal): Promise<RenderOutput> {
+  private async renderUnlocked(input: FractRenderPreviewInput, signal?: AbortSignal, onSpawn?: (pid: number) => void): Promise<RenderOutput> {
     const failure = (operationId: string, diagnostic: Diagnostic): RenderOutput => FractRenderPreviewOutputSchema.parse({
       ok: false, operationId, mandelbulberVersion: null, diagnostics: [diagnostic],
       render: { requestedWidth: input.width, requestedHeight: input.height, format: "png", validationStrength: "static-subset" },
@@ -256,6 +260,7 @@ export class ToolService {
         workspaceId, sceneAbsolutePath: validated.scene.absolutePath,
         width: input.width, height: input.height, outputName: input.outputName,
         ...(signal === undefined ? {} : { signal }),
+        ...(onSpawn === undefined ? {} : { onSpawn }),
       });
       const diagnostics: Diagnostic[] = [];
       if (result.process.stdoutTruncated || result.process.stderrTruncated) diagnostics.push(createDiagnostic("warning", "PROCESS_OUTPUT_TRUNCATED", SAFE_MESSAGES.PROCESS_OUTPUT_TRUNCATED as string, "process"));

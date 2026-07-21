@@ -1,0 +1,200 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { link, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { ADAPTER_ID } from "../src/adapters.js";
+import type { ServerConfig } from "../src/config.js";
+import { JobService } from "../src/job-service.js";
+import { JobStore, RenderJobRecordSchema } from "../src/job-store.js";
+import type { ProcessExecutor } from "../src/mandelbulber.js";
+import type { ProcessResult } from "../src/process-runner.js";
+import { ToolService } from "../src/tool-service.js";
+
+const template = "# Mandelbulber settings file\n# version 2.34\n# only modified parameters\n[main_parameters]\ndetail_level 2;\nimage_width 800;\nimage_height 600;\n[fractal_1]\npower 8;\n";
+
+function success(stdout = ""): ProcessResult {
+  return {
+    started: true, exitCode: 0, durationMs: 1, timedOut: false,
+    stdout, stderr: "", stdoutTruncated: false, stderrTruncated: false,
+  };
+}
+
+function cancelled(): ProcessResult {
+  return {
+    started: true, exitCode: null, durationMs: 5, timedOut: true,
+    stdout: "", stderr: "", stdoutTruncated: false, stderrTruncated: false,
+  };
+}
+
+function png(width: number, height: number): Buffer {
+  const bytes = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+  bytes.writeUInt32BE(13, 8);
+  Buffer.from("IHDR").copy(bytes, 12);
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return bytes;
+}
+
+async function fixture(execute: ProcessExecutor): Promise<{
+  root: string; config: ServerConfig; tools: ToolService; scenePath: string; sceneSha256: string;
+}> {
+  const root = await mkdtemp(path.join(os.tmpdir(), "mandelbulber-jobs-"));
+  const templateRoot = path.join(root, "templates");
+  const workRoot = path.join(root, "work");
+  const executableRoot = path.join(root, "bin");
+  await mkdir(templateRoot);
+  await mkdir(workRoot);
+  await mkdir(executableRoot);
+  await writeFile(path.join(templateRoot, "power2.fract"), template);
+  const executable = path.join(executableRoot, "mandelbulber2.exe");
+  await writeFile(executable, "reviewed-fake");
+  const config: ServerConfig = {
+    templateRoot,
+    workRoot,
+    executable,
+    executableRoot,
+    executableSha256: createHash("sha256").update("reviewed-fake").digest("hex"),
+    capabilityProfile: "production",
+  };
+  const tools = await ToolService.create(config, execute);
+  const clone = await tools.clone({ templatePath: "templates/power2.fract", destinationName: "job-scene" });
+  assert.ok(clone.scene);
+  return {
+    root, config, tools, scenePath: clone.scene.path, sceneSha256: clone.scene.sha256,
+  };
+}
+
+async function waitForState(service: JobService, jobId: string, states: readonly string[]) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const status = await service.status({ jobId });
+    if (status.job !== undefined && states.includes(status.job.state)) return status.job;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("job state timeout");
+}
+
+test("finite jobs persist fixed execution metadata but expose only opaque public status", async () => {
+  const execute: ProcessExecutor = async (request) => {
+    if (request.args[0] === "--version") return success("Mandelbulber 2.34\n");
+    request.onSpawn?.(12_345);
+    const outputIndex = request.args.indexOf("--output");
+    const output = request.args[outputIndex + 1];
+    assert.ok(output);
+    await writeFile(output, png(64, 48));
+    return success("Image saved\n");
+  };
+  const context = await fixture(execute);
+  const jobs = await JobService.create(context.config, context.tools);
+  try {
+    const submitted = await jobs.submit({
+      adapterId: ADAPTER_ID,
+      scenePath: context.scenePath,
+      expectedSha256: context.sceneSha256,
+      expectedRevision: 0,
+      width: 64,
+      height: 48,
+      outputName: "job-preview",
+    });
+    assert.equal(submitted.ok, true, JSON.stringify(submitted.diagnostics));
+    assert.ok(submitted.job);
+    const terminal = await waitForState(jobs, submitted.job.jobId, ["succeeded", "failed"]);
+    assert.equal(terminal.state, "succeeded", JSON.stringify(terminal.diagnostics));
+    assert.equal(terminal.artifact?.width, 64);
+    assert.equal(terminal.artifact?.height, 48);
+    assert.match(terminal.artifact?.uri ?? "", /^mandelbulber:\/\/workspace\/[0-9a-f-]+\/artifact\/[0-9a-f-]+$/);
+
+    const publicJson = JSON.stringify(terminal);
+    assert.equal(publicJson.includes(context.root), false);
+    assert.equal(publicJson.includes("fixedArgv"), false);
+    assert.equal(publicJson.includes("runningPid"), false);
+
+    const stored = await JobStore.create(context.tools.policy);
+    const internal = await stored.read(submitted.job.jobId);
+    assert.equal(internal.fixedArgv[0], "--nogui");
+    assert.equal(internal.fixedArgv.includes(context.tools.policy.managedPath(context.scenePath)), true);
+    assert.equal(internal.runningPid, null);
+
+    const recordPath = path.join(context.config.workRoot, "jobs", `${submitted.job.jobId}.json`);
+    await link(recordPath, path.join(context.root, "linked-job.json"));
+    const linked = await jobs.status({ jobId: submitted.job.jobId });
+    assert.equal(linked.ok, false);
+    assert.equal(linked.diagnostics[0]?.code, "JOB_PERSISTENCE_FAILED");
+  } finally {
+    await jobs.shutdown();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
+test("running jobs can be cancelled and settle before cancellation returns", async () => {
+  const execute: ProcessExecutor = async (request) => {
+    if (request.args[0] === "--version") return success("Mandelbulber 2.34\n");
+    request.onSpawn?.(23_456);
+    await new Promise<void>((resolve) => {
+      if (request.signal?.aborted) resolve();
+      else request.signal?.addEventListener("abort", () => resolve(), { once: true });
+    });
+    return cancelled();
+  };
+  const context = await fixture(execute);
+  const jobs = await JobService.create(context.config, context.tools);
+  try {
+    const submitted = await jobs.submit({
+      adapterId: ADAPTER_ID,
+      scenePath: context.scenePath,
+      expectedSha256: context.sceneSha256,
+      expectedRevision: 0,
+      width: 64,
+      height: 48,
+      outputName: "cancel-preview",
+    });
+    assert.ok(submitted.job);
+    await waitForState(jobs, submitted.job.jobId, ["running"]);
+    const result = await jobs.cancel({ jobId: submitted.job.jobId });
+    assert.equal(result.ok, true, JSON.stringify(result.diagnostics));
+    assert.equal(result.job?.state, "cancelled");
+    assert.equal(result.job?.cancellationRequested, true);
+    assert.equal(result.job?.progress.percent, 100);
+  } finally {
+    await jobs.shutdown();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
+test("restart recovery fails an interrupted job without acting on its stale PID", async () => {
+  const context = await fixture(async (request) => (
+    request.args[0] === "--version" ? success("Mandelbulber 2.34\n") : success()
+  ));
+  const store = await JobStore.create(context.tools.policy);
+  const workspaceId = context.scenePath.split("/")[1] as string;
+  const jobId = randomUUID();
+  await store.create(RenderJobRecordSchema.parse({
+    recordVersion: 1,
+    jobId,
+    workspaceId,
+    state: "running",
+    progress: { phase: "rendering", percent: 5 },
+    adapterId: ADAPTER_ID,
+    capabilityProfile: "production",
+    scene: { path: context.scenePath, sha256: context.sceneSha256, revision: 0 },
+    request: { width: 64, height: 48, outputName: "recovered", format: "png", timeoutMs: 120_000 },
+    createdAt: new Date().toISOString(),
+    startedAt: new Date().toISOString(),
+    cancellationRequested: false,
+    diagnostics: [],
+    fixedArgv: Array.from({ length: 11 }, () => "fixed"),
+    executableSha256: context.config.executableSha256,
+    runningPid: 2_147_000_000,
+  }));
+  const jobs = await JobService.create(context.config, context.tools);
+  try {
+    const status = await jobs.status({ jobId });
+    assert.equal(status.job?.state, "failed");
+    assert.equal(status.job?.diagnostics.some((diagnostic) => diagnostic.code === "JOB_INTERRUPTED"), true);
+  } finally {
+    await jobs.shutdown();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});

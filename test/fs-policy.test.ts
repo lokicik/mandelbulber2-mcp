@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -37,6 +37,17 @@ test("rejects traversal and links", async (context) => {
     try { await symlink(path.join(root, "outside.fract"), path.join(policy.templateRoot, "linked.fract"), "file"); }
     catch (error) { context.skip(`Symbolic links are unavailable: ${String(error)}`); return; }
     await assert.rejects(policy.readTemplate("templates/linked.fract"), (error: unknown) =>
+      error instanceof PolicyError && error.code === "PATH_LINK_REJECTED");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("rejects template files with external hard links", async () => {
+  const { root, policy } = await fixture();
+  try {
+    const outside = path.join(root, "outside-hardlink.fract");
+    await writeFile(outside, "scene bytes");
+    await link(outside, path.join(policy.templateRoot, "hardlinked.fract"));
+    await assert.rejects(policy.readTemplate("templates/hardlinked.fract"), (error: unknown) =>
       error instanceof PolicyError && error.code === "PATH_LINK_REJECTED");
   } finally { await rm(root, { recursive: true, force: true }); }
 });

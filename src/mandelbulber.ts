@@ -150,7 +150,7 @@ export class MandelbulberRuntime {
   }
 
   async render(input: {
-    workspaceId: string; sceneAbsolutePath: string; width: number; height: number; outputName: string; signal?: AbortSignal;
+    workspaceId: string; sceneAbsolutePath: string; width: number; height: number; outputName: string; signal?: AbortSignal; onSpawn?: (pid: number) => void;
   }): Promise<RenderResult> {
     if (this.renderActive) throw new Error("POLICY_BUSY");
     this.renderActive = true;
@@ -176,6 +176,7 @@ export class MandelbulberRuntime {
         env: isolatedEnvironment(profilePath),
         timeoutMs: POLICY.renderTimeoutMs,
         ...(input.signal === undefined ? {} : { signal: input.signal }),
+        ...(input.onSpawn === undefined ? {} : { onSpawn: input.onSpawn }),
       });
       const after = await this.policy.listWorkspaceOutput(input.workspaceId);
       const created = after.filter((name) => !before.has(name));

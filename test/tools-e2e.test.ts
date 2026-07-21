@@ -53,6 +53,21 @@ test("MCP workflow inspects, clones, patches, and validates a trusted scene", as
     const validated = validate.structuredContent as { validation: { validForMvpPreview: boolean } };
     assert.equal(validated.validation.validForMvpPreview, true);
 
+    const disabledJob = await client.callTool({
+      name: "render_submit",
+      arguments: {
+        adapterId: "mandelbulber-2.34-windows",
+        scenePath: patched.scene.path,
+        expectedSha256: patched.scene.sha256,
+        expectedRevision: 1,
+        width: 64,
+        height: 48,
+        outputName: "queued-preview",
+      },
+    });
+    assert.equal(disabledJob.isError, true);
+    const disabled = disabledJob.structuredContent as { diagnostics: Array<{ code: string }> };
+    assert.equal(disabled.diagnostics[0]?.code, "POLICY_UNSUPPORTED_CAPABILITY");
     const stale = await client.callTool({ name: "fract_validate", arguments: { scenePath: patched.scene.path, expectedSha256: cloned.scene.sha256 } });
     assert.equal(stale.isError, true);
   } finally { await client.close(); await rm(root, { recursive: true, force: true }); }

@@ -18,6 +18,9 @@ export const TOOL_NAMES = [
   "workspace_archive",
   "workspace_delete",
   "workspace_upgrade",
+  "render_submit",
+  "render_status",
+  "render_cancel",
 ] as const;
 
 export const ToolNameSchema = z.enum(TOOL_NAMES);
@@ -200,6 +203,10 @@ export const DIAGNOSTIC_CODES = [
   "WORKSPACE_UPGRADE_REQUIRED",
   "WORKSPACE_DELETE_TOKEN_INVALID",
   "RESOURCE_NOT_FOUND",
+  "JOB_NOT_FOUND",
+  "JOB_NOT_CANCELLABLE",
+  "JOB_INTERRUPTED",
+  "JOB_PERSISTENCE_FAILED",
   "INTERNAL_FAILURE",
 ] as const;
 
