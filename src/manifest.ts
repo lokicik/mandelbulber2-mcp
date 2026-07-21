@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ADAPTER_ID, CATALOG_VERSION } from "./adapters.js";
 import { ManagedScenePathSchema, TemplateScenePathSchema } from "./contracts.js";
 import type { FileIdentity, FilesystemPolicy } from "./fs-policy.js";
 
@@ -7,7 +8,7 @@ const FileIdentitySchema = z.object({
   device: z.string(), inode: z.string(), sizeBytes: z.int().nonnegative(), modifiedNs: z.string(),
 }).strict();
 
-const ManifestEditSchema = z.object({
+export const ManifestEditSchema = z.object({
   revision: z.int().positive(),
   timestamp: z.iso.datetime({ offset: true }),
   section: z.literal("main_parameters"),
@@ -18,8 +19,7 @@ const ManifestEditSchema = z.object({
   newSha256: Sha256Schema,
 }).strict();
 
-export const WorkspaceManifestSchema = z.object({
-  manifestVersion: z.literal(1),
+const ManifestCoreSchema = z.object({
   workspaceId: z.uuid(),
   createdAt: z.iso.datetime({ offset: true }),
   template: z.object({
@@ -34,10 +34,47 @@ export const WorkspaceManifestSchema = z.object({
     revision: z.int().nonnegative(),
   }).strict(),
   edits: z.array(ManifestEditSchema).max(100),
+});
+
+export const WorkspaceManifestV1Schema = ManifestCoreSchema.extend({
+  manifestVersion: z.literal(1),
 }).strict();
 
+export const ManifestArtifactSchema = z.object({
+  artifactId: z.uuid(),
+  kind: z.enum(["image", "log"]),
+  logicalPath: z.string().max(512),
+  sha256: Sha256Schema,
+  sizeBytes: z.int().positive(),
+  mediaType: z.enum(["image/png", "text/plain"]),
+  createdAt: z.iso.datetime({ offset: true }),
+  sceneSha256: Sha256Schema,
+  width: z.int().positive().optional(),
+  height: z.int().positive().optional(),
+}).strict();
+
+export const WorkspaceManifestV2Schema = ManifestCoreSchema.extend({
+  manifestVersion: z.literal(2),
+  adapterId: z.literal(ADAPTER_ID),
+  catalogVersion: z.literal(CATALOG_VERSION),
+  capabilityProfile: z.literal("preview"),
+  lifecycle: z.object({
+    state: z.enum(["active", "archived"]),
+    archivedAt: z.iso.datetime({ offset: true }).optional(),
+  }).strict(),
+  artifacts: z.array(ManifestArtifactSchema).max(1_000),
+}).strict();
+
+export const WorkspaceManifestSchema = z.discriminatedUnion("manifestVersion", [
+  WorkspaceManifestV1Schema,
+  WorkspaceManifestV2Schema,
+]);
+
+export type WorkspaceManifestV1 = z.infer<typeof WorkspaceManifestV1Schema>;
+export type WorkspaceManifestV2 = z.infer<typeof WorkspaceManifestV2Schema>;
 export type WorkspaceManifest = z.infer<typeof WorkspaceManifestSchema>;
 export type ManifestEdit = z.infer<typeof ManifestEditSchema>;
+export type ManifestArtifact = z.infer<typeof ManifestArtifactSchema>;
 
 export function createManifest(input: {
   workspaceId: string;
@@ -45,9 +82,12 @@ export function createManifest(input: {
   templateSha256: string;
   templateIdentity: FileIdentity;
   scenePath: string;
-}): WorkspaceManifest {
-  return WorkspaceManifestSchema.parse({
-    manifestVersion: 1,
+}): WorkspaceManifestV2 {
+  return WorkspaceManifestV2Schema.parse({
+    manifestVersion: 2,
+    adapterId: ADAPTER_ID,
+    catalogVersion: CATALOG_VERSION,
+    capabilityProfile: "preview",
     workspaceId: input.workspaceId,
     createdAt: new Date().toISOString(),
     template: { logicalPath: input.templatePath, sha256: input.templateSha256, identity: input.templateIdentity },
@@ -57,8 +97,15 @@ export function createManifest(input: {
       currentSha256: input.templateSha256,
       revision: 0,
     },
+    lifecycle: { state: "active" },
     edits: [],
+    artifacts: [],
   });
+}
+
+export function requireManifestV2(manifest: WorkspaceManifest): WorkspaceManifestV2 {
+  if (manifest.manifestVersion !== 2) throw new Error("WORKSPACE_UPGRADE_REQUIRED");
+  return manifest;
 }
 
 function manifestPath(workspaceId: string): string {

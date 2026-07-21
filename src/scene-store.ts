@@ -2,6 +2,7 @@ import { FractPatchSafeInputSchema, type FractPatchSafeInput } from "./contracts
 import { applySafeEdits, parseFract, validateForMvp, type ParsedFract, type ValidationCheck } from "./fract.js";
 import type { AdmittedFile, FilesystemPolicy } from "./fs-policy.js";
 import { sha256 } from "./fs-policy.js";
+import { withWorkspaceLock } from "./workspace-lock.js";
 import {
   createManifest,
   readManifest,
@@ -51,6 +52,13 @@ export class SceneStore {
     scene: AdmittedFile; previousSha256: string; revision: number;
     edits: readonly { section: "main_parameters"; name: "detail_level" | "image_width" | "image_height"; before: string; after: string }[];
   }> {
+    return withWorkspaceLock(workspaceId(input.scenePath), () => this.patchUnlocked(input));
+  }
+
+  private async patchUnlocked(input: FractPatchSafeInput): Promise<{
+    scene: AdmittedFile; previousSha256: string; revision: number;
+    edits: readonly { section: "main_parameters"; name: "detail_level" | "image_width" | "image_height"; before: string; after: string }[];
+  }> {
     const validated = FractPatchSafeInputSchema.parse(input);
     const current = await this.requireProvenance(validated.scenePath, validated.expectedSha256);
     const parsed = parseFract(current.scene.bytes);
@@ -77,12 +85,15 @@ export class SceneStore {
     return { scene: current.scene, checks: validateForMvp(parsed) };
   }
 
-  private async requireProvenance(scenePath: string, expectedSha256: string): Promise<{
+  async requireProvenance(scenePath: string, expectedSha256: string, requireActive = true): Promise<{
     scene: AdmittedFile; manifest: WorkspaceManifest;
   }> {
     const scene = await this.policy.readManaged(scenePath);
     if (scene.sha256 !== expectedSha256) throw new Error("PATCH_STALE_HASH");
     const manifest = await readManifest(this.policy, workspaceId(scenePath));
+    if (requireActive && manifest.manifestVersion === 2 && manifest.lifecycle.state !== "active") {
+      throw new Error("WORKSPACE_ARCHIVED");
+    }
     if (manifest.scene.logicalPath !== scenePath || manifest.scene.currentSha256 !== scene.sha256) {
       throw new Error("VALIDATION_UNAPPROVED_DELTA");
     }

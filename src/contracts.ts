@@ -7,6 +7,14 @@ export const TOOL_NAMES = [
   "fract_patch_safe",
   "fract_validate",
   "fract_render_preview",
+  "template_list",
+  "scene_schema",
+  "workspace_list",
+  "workspace_status",
+  "workspace_diff",
+  "workspace_archive",
+  "workspace_delete",
+  "workspace_upgrade",
 ] as const;
 
 export const ToolNameSchema = z.enum(TOOL_NAMES);
@@ -182,6 +190,12 @@ export const DIAGNOSTIC_CODES = [
   "POLICY_BUSY",
   "POLICY_QUOTA_EXCEEDED",
   "POLICY_UNSUPPORTED_CAPABILITY",
+  "WORKSPACE_NOT_FOUND",
+  "WORKSPACE_ARCHIVED",
+  "WORKSPACE_STALE_REVISION",
+  "WORKSPACE_UPGRADE_REQUIRED",
+  "WORKSPACE_DELETE_TOKEN_INVALID",
+  "RESOURCE_NOT_FOUND",
   "INTERNAL_FAILURE",
 ] as const;
 
@@ -343,7 +357,7 @@ export const FractCloneOutputSchema = BaseResultSchema.extend({
       templateSha256: sha256Schema,
       destinationSha256: sha256Schema,
       bytesIdentical: z.boolean(),
-      manifestVersion: z.literal(1),
+      manifestVersion: z.union([z.literal(1), z.literal(2)]),
     })
     .strict().optional(),
 }).strict();

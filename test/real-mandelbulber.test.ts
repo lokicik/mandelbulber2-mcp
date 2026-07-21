@@ -12,6 +12,7 @@ test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled
 
   const clone = await service.clone({ templatePath: "templates/mandelbulb_power_2.fract", destinationName: `real-${Date.now()}` });
   assert.equal(clone.ok, true, JSON.stringify(clone.diagnostics));
+  assert.equal(clone.clone?.manifestVersion, 2);
   assert.ok(clone.scene);
 
   const patch = await service.patch({
@@ -36,4 +37,8 @@ test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled
   assert.equal(render.artifacts?.[0]?.width, 64);
   assert.equal(render.artifacts?.[0]?.height, 48);
   assert.match(render.artifacts?.[0]?.sha256 ?? "", /^[a-f0-9]{64}$/);
+  const workspaceId = clone.scene.path.split("/")[1] as string;
+  const status = await service.foundation.status(workspaceId);
+  assert.equal(status.artifactCount, 1);
+  assert.equal(status.artifacts[0]?.mediaType, "image/png");
 });

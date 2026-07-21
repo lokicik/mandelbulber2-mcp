@@ -21,10 +21,12 @@ import {
 } from "./contracts.js";
 import { createDiagnostic, internalFailureDiagnostic } from "./diagnostics.js";
 import { FractError } from "./fract.js";
+import { FoundationStore } from "./foundation-store.js";
 import { FilesystemPolicy, PolicyError } from "./fs-policy.js";
 import { IMPLEMENTATION_BASELINE_COMMIT, MandelbulberRuntime } from "./mandelbulber.js";
 import type { ProcessResult } from "./process-runner.js";
 import { SceneStore } from "./scene-store.js";
+import { withWorkspaceLock } from "./workspace-lock.js";
 
 type ProbeOutput = z.infer<typeof MandelbulberProbeOutputSchema>;
 type InspectOutput = z.infer<typeof FractInspectOutputSchema>;
@@ -97,13 +99,18 @@ export class ToolService {
   private constructor(
     readonly policy: FilesystemPolicy,
     readonly scenes: SceneStore,
+    readonly foundation: FoundationStore,
     readonly runtime: MandelbulberRuntime,
     readonly audit: AuditLogger,
   ) {}
 
   static async create(config: ServerConfig): Promise<ToolService> {
     const policy = await FilesystemPolicy.create(config);
-    return new ToolService(policy, new SceneStore(policy), new MandelbulberRuntime(config, policy), new AuditLogger(policy));
+    const scenes = new SceneStore(policy);
+    return new ToolService(
+      policy, scenes, new FoundationStore(policy, scenes),
+      new MandelbulberRuntime(config, policy), new AuditLogger(policy),
+    );
   }
 
   private async execute<T extends ToolOutput>(
@@ -199,7 +206,7 @@ export class ToolService {
         clone: {
           workspaceId: result.workspaceId, templatePath: input.templatePath,
           templateSha256: result.template.sha256, destinationSha256: result.scene.sha256,
-          bytesIdentical: result.template.bytes.equals(result.scene.bytes), manifestVersion: 1,
+          bytesIdentical: result.template.bytes.equals(result.scene.bytes), manifestVersion: result.manifest.manifestVersion,
         },
       });
     }, (operationId, diagnostic) => FractCloneOutputSchema.parse({ ok: false, operationId, mandelbulberVersion: null, diagnostics: [diagnostic] }));
@@ -231,6 +238,12 @@ export class ToolService {
   }
 
   async render(input: FractRenderPreviewInput, signal?: AbortSignal): Promise<RenderOutput> {
+    const workspaceId = input.scenePath.split("/")[1];
+    if (workspaceId === undefined) throw new Error("PATH_INVALID_LOGICAL");
+    return withWorkspaceLock(workspaceId, () => this.renderUnlocked(input, signal));
+  }
+
+  private async renderUnlocked(input: FractRenderPreviewInput, signal?: AbortSignal): Promise<RenderOutput> {
     const failure = (operationId: string, diagnostic: Diagnostic): RenderOutput => FractRenderPreviewOutputSchema.parse({
       ok: false, operationId, mandelbulberVersion: null, diagnostics: [diagnostic],
       render: { requestedWidth: input.width, requestedHeight: input.height, format: "png", validationStrength: "static-subset" },
@@ -254,6 +267,20 @@ export class ToolService {
       if (result.artifactError !== undefined) diagnostics.push(createDiagnostic("error", result.artifactError, SAFE_MESSAGES[result.artifactError] as string));
       if (!result.logExists) diagnostics.push(createDiagnostic("warning", "ARTIFACT_MISSING", "Mandelbulber did not create the requested diagnostic log; PNG verification is unaffected."));
       const ok = diagnostics.every((diagnostic) => diagnostic.severity !== "error") && result.png !== undefined && result.artifactFile !== undefined;
+      if (ok && result.png !== undefined && result.artifactFile !== undefined) {
+        await this.foundation.recordArtifact({
+          kind: "image", logicalPath: result.pngLogicalPath, sha256: result.png.sha256,
+          sizeBytes: result.png.sizeBytes, mediaType: "image/png",
+          sceneSha256: validated.scene.sha256, width: result.png.width, height: result.png.height,
+        });
+        if (result.logExists) {
+          const log = await this.policy.readManaged(result.logLogicalPath);
+          await this.foundation.recordArtifact({
+            kind: "log", logicalPath: result.logLogicalPath, sha256: log.sha256,
+            sizeBytes: log.bytes.length, mediaType: "text/plain", sceneSha256: validated.scene.sha256,
+          });
+        }
+      }
       return FractRenderPreviewOutputSchema.parse({
         ok, operationId, mandelbulberVersion: "2.34", diagnostics, scene: sceneMetadata(validated.scene),
         process: processMetadata(result.process, result.logExists ? result.logLogicalPath : undefined),
