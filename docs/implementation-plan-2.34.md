@@ -1,3 +1,9 @@
+> [!NOTE]
+> **Implemented adapter baseline and history.** This records the 2.34 decisions that
+> produced server 0.1.0. The living cross-release roadmap is
+> [implementation-plan.md](implementation-plan.md). Where this file says work is
+> future or implementation is not authorized, read it as historical stage text.
+
 # Mandelbulber MCP implementation plan — 2.34
 
 ## Authority and scope

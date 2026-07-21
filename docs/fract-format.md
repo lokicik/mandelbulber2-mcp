@@ -1,3 +1,9 @@
+> [!IMPORTANT]
+> **Historical source evidence.** Source anchors and version-specific statements in this
+> document describe the inspected 2.35-dev checkout. The supported runtime is the
+> exact 2.34 adapter. The authoritative product status and any overriding version or
+> runtime decisions are in [implementation-plan.md](implementation-plan.md).
+
 # Mandelbulber `.fract` format
 
 This description applies to the pinned Mandelbulber `2.35-dev` source at commit

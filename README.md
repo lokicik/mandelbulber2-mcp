@@ -97,4 +97,10 @@ Mandelbulber 2.34 on Windows can still resolve known profile directories outside
 
 `0.1.0` is a complete, deliberately narrow MVP. The automated suite covers contracts, filesystem boundaries, parser behavior, provenance replay, process timeout/capture, PNG verification, SDK tool registration, and the multi-tool MCP workflow. A gated integration test also exercises an installed Mandelbulber 2.34 executable.
 
-The source investigation and architecture rationale live in [`docs/`](docs/). Start with [`implementation-plan-2.34.md`](docs/implementation-plan-2.34.md), [`2.34-baseline.md`](docs/2.34-baseline.md), and [`security-model.md`](docs/security-model.md).
+The source investigation and architecture rationale live in [docs/](docs/).
+Start with the authoritative [implementation-plan.md](docs/implementation-plan.md),
+then use the [operator-guide.md](docs/operator-guide.md),
+[tool-reference.md](docs/tool-reference.md),
+[compatibility.md](docs/compatibility.md), and
+[security-model.md](docs/security-model.md). The exact 2.34 implementation
+history remains in [implementation-plan-2.34.md](docs/implementation-plan-2.34.md).
