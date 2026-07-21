@@ -6,7 +6,7 @@ import type { FoundationService } from "./foundation-service.js";
 import { verifyPng } from "./png.js";
 
 const UuidSchema = z.uuid();
-const CategorySchema = z.enum(["all", "image-dimensions", "render-quality"]);
+const CategorySchema = z.enum(["all", "image-dimensions", "render-quality", "camera"]);
 
 function variable(variables: Record<string, string | string[]>, name: string): string {
   const value = variables[name];
@@ -17,7 +17,7 @@ function variable(variables: Record<string, string | string[]>, name: string): s
 export function registerResources(server: McpServer, service: FoundationService): void {
   const schemaTemplate = new ResourceTemplate("mandelbulber://schema/{adapter}/{category}", {
     list: async () => ({
-      resources: ["all", "image-dimensions", "render-quality"].map((category) => ({
+      resources: ["all", "image-dimensions", "render-quality", "camera"].map((category) => ({
         uri: `mandelbulber://schema/${ADAPTER_ID}/${category}`,
         name: `Mandelbulber 2.34 ${category} schema`,
         mimeType: "application/json",

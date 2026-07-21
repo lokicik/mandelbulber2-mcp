@@ -24,6 +24,10 @@ import { withWorkspaceLock } from "./workspace-lock.js";
 
 const WorkspaceIdSchema = z.uuid();
 const MAX_LIST_SCAN = 10_000;
+type LegacyPatchName = "detail_level" | "image_width" | "image_height";
+function isLegacyPatchName(name: string): name is LegacyPatchName {
+  return name === "detail_level" || name === "image_width" || name === "image_height";
+}
 
 function encodeCursor(offset: number): string {
   return Buffer.from(`v1:${offset}`, "utf8").toString("base64url");
@@ -227,7 +231,10 @@ export class FoundationStore {
       const patched = await this.scenes.patch({
         scenePath: scene.logicalPath,
         expectedSha256: scene.sha256,
-        edits: edits.map((edit) => ({ section: edit.section, name: edit.name, value: Number(edit.after) })),
+        edits: edits.map((edit) => {
+          if (!isLegacyPatchName(edit.name)) throw new Error("WORKSPACE_UPGRADE_REQUIRED");
+          return { section: edit.section, name: edit.name, value: Number(edit.after) };
+        }),
       });
       scene = patched.scene;
     }

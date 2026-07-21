@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { CapabilityProfile } from "./adapters.js";
 
 export const SUPPORTED_MANDELBULBER_VERSION = "2.34" as const;
 export const IMPLEMENTATION_BASELINE_COMMIT =
@@ -10,6 +11,7 @@ export const CONFIG_ENV = {
   executableSha256: "MANDELBULBER_EXECUTABLE_SHA256",
   templateRoot: "MANDELBULBER_TEMPLATE_ROOT",
   workRoot: "MANDELBULBER_WORK_ROOT",
+  capabilityProfile: "MANDELBULBER_CAPABILITY_PROFILE",
 } as const;
 
 export type ConfigurationErrorCode =
@@ -18,7 +20,8 @@ export type ConfigurationErrorCode =
   | "CONFIG_INVALID_HASH"
   | "CONFIG_INCOMPLETE_EXECUTABLE"
   | "CONFIG_EXECUTABLE_OUTSIDE_ROOT"
-  | "CONFIG_OVERLAPPING_ROOTS";
+  | "CONFIG_OVERLAPPING_ROOTS"
+  | "CONFIG_INVALID_PROFILE";
 
 export class ConfigurationError extends Error {
   readonly code: ConfigurationErrorCode;
@@ -36,6 +39,7 @@ export interface ServerConfig {
   readonly executableSha256: string | undefined;
   readonly templateRoot: string;
   readonly workRoot: string;
+  readonly capabilityProfile?: CapabilityProfile;
 }
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -90,6 +94,16 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
   const workRoot = requireAbsolutePath(requiredValue(environment, CONFIG_ENV.workRoot), CONFIG_ENV.workRoot);
   requireDisjoint(templateRoot, workRoot, CONFIG_ENV.templateRoot, CONFIG_ENV.workRoot);
 
+  const configuredProfile = optionalValue(environment, CONFIG_ENV.capabilityProfile) ?? "preview";
+  const profiles: readonly CapabilityProfile[] = ["preview", "creative", "production", "advanced", "restricted"];
+  if (!(profiles as readonly string[]).includes(configuredProfile)) {
+    throw new ConfigurationError(
+      "CONFIG_INVALID_PROFILE",
+      `${CONFIG_ENV.capabilityProfile} must be one of: ${profiles.join(", ")}.`,
+    );
+  }
+  const capabilityProfile = configuredProfile as CapabilityProfile;
+
   const executableValue = optionalValue(environment, CONFIG_ENV.executable);
   const executableRootValue = optionalValue(environment, CONFIG_ENV.executableRoot);
   const executableSha256 = optionalValue(environment, CONFIG_ENV.executableSha256)?.toLowerCase();
@@ -142,6 +156,7 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
     executableSha256,
     templateRoot,
     workRoot,
+    capabilityProfile,
   });
 }
 

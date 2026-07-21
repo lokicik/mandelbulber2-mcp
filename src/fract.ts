@@ -180,6 +180,60 @@ export interface SafeEdit {
   readonly value: number;
 }
 
+export function parseFractNumberToken(rawValue: string): number {
+  const token = rawValue.trim();
+  if (!/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?$/.test(token) ||
+      (token.includes(".") && token.includes(","))) {
+    throw new FractError("PATCH_INVALID_VALUE", "The numeric record is not canonical.");
+  }
+  const value = Number(token.replace(",", "."));
+  if (!Number.isFinite(value)) throw new FractError("PATCH_INVALID_VALUE", "The numeric record is not finite.");
+  return value;
+}
+
+export interface ApprovedValueEdit {
+  readonly section: string;
+  readonly name: string;
+  readonly after: string;
+}
+
+export interface AppliedValueEdit extends ApprovedValueEdit {
+  readonly before: string;
+}
+
+export function applyApprovedValueEdits(
+  parsed: ParsedFract, edits: readonly ApprovedValueEdit[],
+): { bytes: Buffer; edits: AppliedValueEdit[] } {
+  const replacements: Array<{ start: number; end: number; bytes: Buffer }> = [];
+  const applied: AppliedValueEdit[] = [];
+  const keys = new Set<string>();
+  for (const edit of edits) {
+    const key = `${edit.section}.${edit.name}`;
+    if (keys.has(key)) throw new FractError("SCENE_DUPLICATE_RECORD", `${key} was edited more than once.`);
+    keys.add(key);
+    if (edit.after.length === 0 || edit.after.length > 64 * 1024 || /[;\r\n]/.test(edit.after)) {
+      throw new FractError("PATCH_INVALID_VALUE", `${key} has an unsafe serialized value.`);
+    }
+    const matches = parsed.records.filter((record) => record.section === edit.section && record.name === edit.name);
+    if (matches.length !== 1) throw new FractError("SCENE_DUPLICATE_RECORD", `${key} must exist exactly once.`);
+    const record = matches[0] as FractRecord;
+    if (record.scriptPresent) throw new FractError("VALIDATION_UNSAFE_CONTENT", `${key} is scripted.`);
+    const leading = record.rawValue.match(/^\s*/)?.[0] ?? "";
+    const trailing = record.rawValue.match(/\s*$/)?.[0] ?? "";
+    replacements.push({
+      start: record.valueStart, end: record.valueEnd,
+      bytes: Buffer.from(`${leading}${edit.after}${trailing}`, "utf8"),
+    });
+    applied.push({ ...edit, before: record.rawValue.trim() });
+  }
+  replacements.sort((left, right) => right.start - left.start);
+  let result = Buffer.from(parsed.bytes);
+  for (const replacement of replacements) {
+    result = Buffer.concat([result.subarray(0, replacement.start), replacement.bytes, result.subarray(replacement.end)]);
+  }
+  return { bytes: result, edits: applied };
+}
+
 export interface AppliedEdit {
   readonly section: "main_parameters";
   readonly name: SafeEdit["name"];
@@ -196,9 +250,9 @@ export function applySafeEdits(parsed: ParsedFract, edits: readonly SafeEdit[]):
     const record = matches[0] as FractRecord;
     if (record.scriptPresent) throw new FractError("VALIDATION_UNSAFE_CONTENT", `${edit.section}.${edit.name} is scripted.`);
     const before = record.rawValue.trim();
-    const numericPattern = edit.name === "detail_level" ? /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/ : /^(?:0|[1-9][0-9]*)$/;
+    const numericPattern = edit.name === "detail_level" ? /^(?:0|[1-9][0-9]*)(?:[.,][0-9]+)?$/ : /^(?:0|[1-9][0-9]*)$/;
     if (!numericPattern.test(before)) throw new FractError("PATCH_INVALID_VALUE", `${edit.section}.${edit.name} has a non-canonical value.`);
-    const after = String(edit.value);
+    const after = before.includes(",") ? String(edit.value).replace(".", ",") : String(edit.value);
     const leading = record.rawValue.match(/^\s*/)?.[0] ?? "";
     const trailing = record.rawValue.match(/\s*$/)?.[0] ?? "";
     replacements.push({ start: record.valueStart, end: record.valueEnd, bytes: Buffer.from(`${leading}${after}${trailing}`, "utf8") });

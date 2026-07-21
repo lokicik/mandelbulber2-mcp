@@ -12,7 +12,11 @@ export const ManifestEditSchema = z.object({
   revision: z.int().positive(),
   timestamp: z.iso.datetime({ offset: true }),
   section: z.literal("main_parameters"),
-  name: z.enum(["detail_level", "image_width", "image_height"]),
+  name: z.enum([
+    "detail_level", "image_width", "image_height",
+    "camera", "target", "camera_top", "camera_rotation",
+    "camera_distance_to_target", "fov", "perspective_type",
+  ]),
   before: z.string(),
   after: z.string(),
   previousSha256: Sha256Schema,

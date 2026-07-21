@@ -70,6 +70,31 @@ test("0.2 tools and resources expose only bounded logical workspace data", async
     assert.equal(schema.isError, false);
     assert.equal((schema.structuredContent as { schema: { descriptors: unknown[] } }).schema.descriptors.length, 1);
 
+    const typed = await client.callTool({
+      name: "scene_get",
+      arguments: {
+        scenePath: clone.scene.logicalPath, expectedSha256: clone.scene.sha256, expectedRevision: 0,
+        names: ["detail_level", "image_width"],
+      },
+    });
+    assert.equal(typed.isError, false);
+    assert.equal((typed.structuredContent as { values: { records: unknown[] } }).values.records.length, 2);
+
+    const protocolClone = await client.callTool({
+      name: "fract_clone",
+      arguments: { templatePath: "templates/power2.fract", destinationName: "protocol-patch" },
+    });
+    const protocolScene = (protocolClone.structuredContent as { scene: { path: string; sha256: string } }).scene;
+    const protocolPatch = await client.callTool({
+      name: "scene_patch",
+      arguments: {
+        scenePath: protocolScene.path, expectedSha256: protocolScene.sha256, expectedRevision: 0,
+        edits: [{ name: "detail_level", value: 1 }],
+      },
+    });
+    assert.equal(protocolPatch.isError, false);
+    assert.equal((protocolPatch.structuredContent as { patch: { revision: number } }).patch.revision, 1);
+
     const status = await client.callTool({ name: "workspace_status", arguments: { workspaceId: clone.workspaceId } });
     assert.equal(status.isError, false);
     const workspace = (status.structuredContent as { workspace: { artifactCount: number; artifacts: Array<{ artifactId: string }> } }).workspace;
@@ -77,7 +102,7 @@ test("0.2 tools and resources expose only bounded logical workspace data", async
     assert.equal(workspace.artifacts[0]?.artifactId, artifact.artifactId);
 
     const listedResources = await client.listResources();
-    assert.equal(listedResources.resources.length, 3);
+    assert.equal(listedResources.resources.length, 4);
     assert.ok(listedResources.resources.every((resource) => !resource.uri.includes(root)));
     const schemaResource = await client.readResource({ uri: "mandelbulber://schema/mandelbulber-2.34-windows/all" });
     const schemaContent = schemaResource.contents[0];

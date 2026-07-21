@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { ADAPTER_ID, CATALOG_VERSION, descriptorCatalog } from "./adapters.js";
+import { ADAPTER_ID, CATALOG_VERSION, descriptorCatalog, profileAllows, type CapabilityProfile } from "./adapters.js";
 import { AuditLogger } from "./audit-log.js";
 import type { AuditRecord } from "./audit.js";
 import { DIAGNOSTIC_CODES, type BaseResult, type Diagnostic, type ToolName } from "./contracts.js";
@@ -28,9 +28,19 @@ import { FilesystemPolicy, PolicyError } from "./fs-policy.js";
 import { FractError } from "./fract.js";
 import type { ServerConfig } from "./config.js";
 import { SceneStore } from "./scene-store.js";
+import { SceneControlStore } from "./scene-control.js";
+import { CameraControlStore } from "./camera-control.js";
+import { CameraSetOutputSchema, type CameraSetInput } from "./camera-contracts.js";
+import {
+  SceneGetOutputSchema, ScenePatchOutputSchema,
+  type SceneGetInput, type ScenePatchInput,
+} from "./scene-contracts.js";
 
 type TemplateListOutput = z.infer<typeof TemplateListOutputSchema>;
 type SceneSchemaOutput = z.infer<typeof SceneSchemaOutputSchema>;
+type SceneGetOutput = z.infer<typeof SceneGetOutputSchema>;
+type ScenePatchOutput = z.infer<typeof ScenePatchOutputSchema>;
+type CameraSetOutput = z.infer<typeof CameraSetOutputSchema>;
 type WorkspaceListOutput = z.infer<typeof WorkspaceListOutputSchema>;
 type WorkspaceStatusOutput = z.infer<typeof WorkspaceStatusOutputSchema>;
 type WorkspaceDiffOutput = z.infer<typeof WorkspaceDiffOutputSchema>;
@@ -74,19 +84,28 @@ function tokenHash(token: string): Buffer {
 
 export class FoundationService {
   readonly store: FoundationStore;
+  readonly control: SceneControlStore;
+  readonly camera: CameraControlStore;
   private readonly deletionTokens = new Map<string, { readonly hash: Buffer; readonly expiresAtMs: number }>();
 
   private constructor(
     readonly policy: FilesystemPolicy,
     readonly scenes: SceneStore,
     readonly audit: AuditLogger,
+    readonly capabilityProfile: CapabilityProfile,
   ) {
     this.store = new FoundationStore(policy, scenes);
+    this.control = new SceneControlStore(scenes);
+    this.camera = new CameraControlStore(scenes);
   }
 
   static async create(config: ServerConfig): Promise<FoundationService> {
     const policy = await FilesystemPolicy.create(config);
-    return new FoundationService(policy, new SceneStore(policy), new AuditLogger(policy));
+    return new FoundationService(policy, new SceneStore(policy), new AuditLogger(policy), config.capabilityProfile ?? "preview");
+  }
+
+  requireProfile(required: CapabilityProfile): void {
+    if (!profileAllows(this.capabilityProfile, required)) throw new Error("POLICY_UNSUPPORTED_CAPABILITY");
   }
 
   private async execute<T extends BaseResult>(
@@ -143,6 +162,52 @@ export class FoundationService {
         pagination: { nextCursor: result.nextCursor },
       });
     }, SceneSchemaOutputSchema);
+  }
+
+  async sceneGet(input: SceneGetInput): Promise<SceneGetOutput> {
+    return this.execute("scene_get", async (operationId) => {
+      const result = await this.control.get(input);
+      return SceneGetOutputSchema.parse({
+        ok: true, operationId, mandelbulberVersion: null, diagnostics: [],
+        scene: { path: result.scene.logicalPath, sha256: result.scene.sha256, sizeBytes: result.scene.bytes.length },
+        values: { adapterId: input.adapterId, catalogVersion: 1, revision: result.revision, records: result.records },
+      });
+    }, SceneGetOutputSchema);
+  }
+
+  async scenePatch(input: ScenePatchInput): Promise<ScenePatchOutput> {
+    return this.execute("scene_patch", async (operationId) => {
+      const result = await this.control.patch(input);
+      return ScenePatchOutputSchema.parse({
+        ok: true, operationId, mandelbulberVersion: null, diagnostics: [],
+        scene: { path: result.scene.logicalPath, sha256: result.scene.sha256, sizeBytes: result.scene.bytes.length },
+        patch: {
+          adapterId: result.adapterId, catalogVersion: result.catalogVersion,
+          previousSha256: result.previousSha256, newSha256: result.scene.sha256,
+          previousRevision: result.previousRevision, revision: result.revision,
+          edits: result.edits, unrelatedBytesPreserved: true,
+        },
+      });
+    }, ScenePatchOutputSchema);
+  }
+
+  async cameraSet(input: CameraSetInput): Promise<CameraSetOutput> {
+    return this.execute("camera_set", async (operationId) => {
+      this.requireProfile("creative");
+      const result = await this.camera.set(input);
+      return CameraSetOutputSchema.parse({
+        ok: true, operationId, mandelbulberVersion: null, diagnostics: [],
+        scene: { path: result.scene.logicalPath, sha256: result.scene.sha256, sizeBytes: result.scene.bytes.length },
+        camera: {
+          adapterId: result.adapterId, catalogVersion: result.catalogVersion,
+          position: result.position, target: result.target, top: result.top,
+          rotationDegrees: result.rotationDegrees, distanceToTarget: result.distanceToTarget,
+          fov: result.fov, perspective: result.perspective,
+          previousRevision: result.previousRevision, revision: result.revision,
+          unrelatedBytesPreserved: true,
+        },
+      });
+    }, CameraSetOutputSchema);
   }
 
   async workspaceList(input: WorkspaceListInput): Promise<WorkspaceListOutput> {
@@ -223,7 +288,7 @@ export class FoundationService {
     }, WorkspaceUpgradeOutputSchema);
   }
 
-  schemaResource(category: "all" | "image-dimensions" | "render-quality"): string {
+  schemaResource(category: "all" | "image-dimensions" | "render-quality" | "camera"): string {
     const descriptors = descriptorCatalog({
       adapterId: ADAPTER_ID,
       ...(category === "all" ? {} : { category }),

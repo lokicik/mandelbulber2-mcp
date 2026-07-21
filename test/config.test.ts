@@ -22,6 +22,7 @@ test("loads and freezes the minimum configuration", () => {
   assert.equal(config.executable, undefined);
   assert.equal(config.executableRoot, undefined);
   assert.equal(config.executableSha256, undefined);
+  assert.equal(config.capabilityProfile, "preview");
   assert.equal(Object.isFrozen(config), true);
 });
 
@@ -107,3 +108,17 @@ test("rejects an executable outside its configured root", () => {
   );
 });
 
+test("validates the administrator capability profile", () => {
+  const creative = loadConfigFromEnvironment({
+    ...baseEnvironment(),
+    [CONFIG_ENV.capabilityProfile]: "creative",
+  });
+  assert.equal(creative.capabilityProfile, "creative");
+  assert.throws(
+    () => loadConfigFromEnvironment({
+      ...baseEnvironment(),
+      [CONFIG_ENV.capabilityProfile]: "unrestricted",
+    }),
+    (error: unknown) => error instanceof ConfigurationError && error.code === "CONFIG_INVALID_PROFILE",
+  );
+});

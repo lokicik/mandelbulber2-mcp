@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadConfigFromEnvironment } from "../src/config.js";
 import { ToolService } from "../src/tool-service.js";
+import { FoundationService } from "../src/foundation-service.js";
 
 const enabled = process.env.MANDELBULBER_RUN_REAL_TEST === "1";
 
 test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled }, async () => {
-  const service = await ToolService.create(loadConfigFromEnvironment());
+  const config = { ...loadConfigFromEnvironment(), capabilityProfile: "creative" as const };
+  const service = await ToolService.create(config);
+  const foundation = await FoundationService.create(config);
   const probe = await service.probe();
   assert.equal(probe.ok, true, JSON.stringify(probe.diagnostics));
 
@@ -41,4 +44,19 @@ test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled
   const status = await service.foundation.status(workspaceId);
   assert.equal(status.artifactCount, 1);
   assert.equal(status.artifacts[0]?.mediaType, "image/png");
+
+  const camera = await foundation.cameraSet({
+    adapterId: "mandelbulber-2.34-windows",
+    scenePath: patch.scene.path, expectedSha256: patch.scene.sha256, expectedRevision: 1,
+    camera: [-2.13099957597042, -2.65981125399026, 0.789064324930775],
+    target: [-0.5, 0, 0], fov: 50,
+  });
+  assert.equal(camera.ok, true, JSON.stringify(camera.diagnostics));
+  assert.ok(camera.scene);
+  const cameraRender = await service.render({
+    scenePath: camera.scene.path, expectedSha256: camera.scene.sha256,
+    width: 64, height: 48, outputName: "camera-preview",
+  });
+  assert.equal(cameraRender.ok, true, JSON.stringify(cameraRender.diagnostics));
+  assert.equal((await service.foundation.status(workspaceId)).artifactCount, 2);
 });

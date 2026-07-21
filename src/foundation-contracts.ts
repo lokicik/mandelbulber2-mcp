@@ -18,8 +18,11 @@ const PageInput = {
 export const TemplateListInputSchema = z.object(PageInput).strict();
 export const SceneSchemaInputSchema = z.object({
   adapterId: z.literal(ADAPTER_ID).default(ADAPTER_ID),
-  category: z.enum(["image-dimensions", "render-quality"]).optional(),
-  name: z.enum(["detail_level", "image_width", "image_height"]).optional(),
+  category: z.enum(["image-dimensions", "render-quality", "camera"]).optional(),
+  name: z.enum([
+    "detail_level", "image_width", "image_height", "camera", "target", "camera_top",
+    "camera_rotation", "camera_distance_to_target", "fov", "perspective_type",
+  ]).optional(),
   ...PageInput,
 }).strict();
 export const WorkspaceListInputSchema = z.object(PageInput).strict();
@@ -61,18 +64,21 @@ const SourceAnchorSchema = z.object({
 }).strict();
 
 export const ParameterDescriptorSchema = z.object({
-  canonicalName: z.enum(["detail_level", "image_width", "image_height"]),
-  category: z.enum(["image-dimensions", "render-quality"]),
+  canonicalName: z.enum([
+    "detail_level", "image_width", "image_height", "camera", "target", "camera_top",
+    "camera_rotation", "camera_distance_to_target", "fov", "perspective_type",
+  ]),
+  category: z.enum(["image-dimensions", "render-quality", "camera"]),
   section: z.literal("main_parameters"),
-  type: z.enum(["integer", "number"]),
-  default: z.number().finite(),
-  upstreamBounds: z.object({ minimum: z.number().finite(), maximum: z.number().finite() }).strict(),
-  mcpBounds: z.object({ minimum: z.number().finite(), maximum: z.number().finite() }).strict(),
-  enumValues: z.null(),
-  serialization: z.literal("decimal-invariant"),
+  type: z.enum(["integer", "number", "vector3", "enum"]),
+  default: z.union([z.number().finite(), z.string(), z.tuple([z.number(), z.number(), z.number()])]),
+  upstreamBounds: z.object({ minimum: z.number().finite(), maximum: z.number().finite() }).strict().nullable(),
+  mcpBounds: z.object({ minimum: z.number().finite(), maximum: z.number().finite() }).strict().nullable(),
+  enumValues: z.array(z.string()).max(64).nullable(),
+  serialization: z.enum(["decimal-invariant", "vector3-locale", "enum-name"]),
   formulaApplicability: z.literal("all"),
-  riskTier: z.literal("preview"),
-  mutability: z.literal("existing-unique-unscripted"),
+  riskTier: z.enum(["preview", "creative"]),
+  mutability: z.enum(["existing-unique-unscripted", "semantic-camera-only"]),
   sourceAnchors: z.array(SourceAnchorSchema).min(1).max(8),
 }).strict();
 
@@ -123,7 +129,10 @@ const ManifestEditOutputSchema = z.object({
   revision: z.int().positive(),
   timestamp: z.iso.datetime({ offset: true }),
   section: z.literal("main_parameters"),
-  name: z.enum(["detail_level", "image_width", "image_height"]),
+  name: z.enum([
+    "detail_level", "image_width", "image_height", "camera", "target", "camera_top",
+    "camera_rotation", "camera_distance_to_target", "fov", "perspective_type",
+  ]),
   before: z.string().max(128),
   after: z.string().max(128),
   previousSha256: Sha256Schema,

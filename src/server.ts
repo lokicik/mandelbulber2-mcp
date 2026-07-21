@@ -7,7 +7,7 @@ import { ToolService } from "./tool-service.js";
 import { registerTools } from "./tools.js";
 
 export const SERVER_NAME = "mandelbulber2-mcp" as const;
-export const SERVER_VERSION = "0.2.0" as const;
+export const SERVER_VERSION = "0.3.0" as const;
 
 export async function createMcpServer(config: ServerConfig): Promise<McpServer> {
   const server = new McpServer(

@@ -18,6 +18,11 @@ import {
   WorkspaceUpgradeOutputSchema,
 } from "./foundation-contracts.js";
 import type { FoundationService } from "./foundation-service.js";
+import { CameraSetInputSchema, CameraSetOutputSchema } from "./camera-contracts.js";
+import {
+  SceneGetInputSchema, SceneGetOutputSchema,
+  ScenePatchInputSchema, ScenePatchOutputSchema,
+} from "./scene-contracts.js";
 
 function response(result: { ok: boolean }): {
   content: [{ type: "text"; text: string }]; structuredContent: Record<string, unknown>; isError: boolean;
@@ -45,6 +50,30 @@ export function registerFoundationTools(server: McpServer, service: FoundationSe
     outputSchema: SceneSchemaOutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async (input) => response(await service.sceneSchema(input)));
+
+  server.registerTool("scene_get", {
+    title: "Read typed scene parameters",
+    description: "Read existing unique unscripted records through the reviewed exact-adapter descriptor catalog.",
+    inputSchema: SceneGetInputSchema,
+    outputSchema: SceneGetOutputSchema,
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (input) => response(await service.sceneGet(input)));
+
+  server.registerTool("scene_patch", {
+    title: "Patch reviewed scene parameters",
+    description: "Batch-edit reviewed existing records under exact scene-hash and workspace-revision preconditions.",
+    inputSchema: ScenePatchInputSchema,
+    outputSchema: ScenePatchOutputSchema,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (input) => response(await service.scenePatch(input)));
+
+  server.registerTool("camera_set", {
+    title: "Set a consistent camera",
+    description: "Set camera/target and optional FOV/perspective while deriving top, rotation, and distance with the reviewed 2.34 camera model.",
+    inputSchema: CameraSetInputSchema,
+    outputSchema: CameraSetOutputSchema,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (input) => response(await service.cameraSet(input)));
 
   server.registerTool("workspace_list", {
     title: "List managed workspaces",
