@@ -32,6 +32,7 @@ export interface RenderResult {
 }
 
 interface ExecutableAdmission { readonly path: string; readonly root: string; readonly sha256: string; readonly pathId: string }
+interface SupervisorAdmission { readonly path: string; readonly sha256: string }
 
 function compare(value: string): string {
   const resolved = path.resolve(value);
@@ -82,6 +83,19 @@ async function admitExecutable(config: ServerConfig): Promise<ExecutableAdmissio
   const sha256 = await hashOpenFile(executable);
   if (config.executableSha256 !== undefined && sha256 !== config.executableSha256) throw new Error("EXECUTABLE_IDENTITY_CHANGED");
   return { path: executable, root, sha256, pathId: createHash("sha256").update(compare(executable)).digest("hex").slice(0, 16) };
+}
+
+async function admitSupervisor(config: ServerConfig): Promise<SupervisorAdmission | undefined> {
+  if (config.supervisor === undefined && config.supervisorSha256 === undefined) return undefined;
+  if (config.supervisor === undefined || config.supervisorSha256 === undefined || process.platform !== "win32") {
+    throw new Error("SUPERVISOR_UNAVAILABLE");
+  }
+  const stats = await lstat(config.supervisor).catch(() => undefined);
+  if (stats === undefined || !stats.isFile() || stats.isSymbolicLink()) throw new Error("SUPERVISOR_UNAVAILABLE");
+  const resolved = await realpath(config.supervisor);
+  const sha256 = await hashOpenFile(resolved);
+  if (sha256 !== config.supervisorSha256) throw new Error("SUPERVISOR_IDENTITY_CHANGED");
+  return { path: resolved, sha256 };
 }
 
 async function prepareProfile(profilePath: string): Promise<void> {
@@ -157,6 +171,7 @@ export class MandelbulberRuntime {
     try {
       const admission = await admitExecutable(this.config);
       const probe = await this.probe();
+      const supervisor = await admitSupervisor(this.config);
       if (!probe.versionMatched) throw new Error("EXECUTABLE_VERSION_MISMATCH");
       const outputLogicalPath = `workspaces/${input.workspaceId}/output/${input.outputName}.png`;
       const logLogicalPath = `workspaces/${input.workspaceId}/output/${input.outputName}.log`;
@@ -178,6 +193,9 @@ export class MandelbulberRuntime {
         timeoutMs: POLICY.renderTimeoutMs,
         ...(input.signal === undefined ? {} : { signal: input.signal }),
         ...(input.onSpawn === undefined ? {} : { onSpawn: input.onSpawn }),
+        ...(supervisor === undefined ? {} : {
+          supervisor: { command: supervisor.path, memoryBytes: 4 * 1024 * 1024 * 1024, activeProcessLimit: 4 },
+        }),
       });
       const after = await this.policy.listWorkspaceOutput(input.workspaceId);
       const created = after.filter((name) => !before.has(name));

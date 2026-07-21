@@ -23,6 +23,7 @@ test("loads and freezes the minimum configuration", () => {
   assert.equal(config.executableRoot, undefined);
   assert.equal(config.executableSha256, undefined);
   assert.equal(config.capabilityProfile, "preview");
+  assert.equal(config.supervisor, undefined);
   assert.equal(Object.isFrozen(config), true);
 });
 
@@ -38,6 +39,26 @@ test("normalizes a complete executable configuration", () => {
 
   assert.equal(config.executable, absolute("install", "mandelbulber2.exe"));
   assert.equal(config.executableSha256, "a".repeat(64));
+});
+
+test("normalizes a complete supervisor configuration", () => {
+  const config = loadConfigFromEnvironment({
+    ...baseEnvironment(),
+    [CONFIG_ENV.supervisor]: absolute("native", "mandelbulber-supervisor.exe"),
+    [CONFIG_ENV.supervisorSha256]: "B".repeat(64),
+  });
+  assert.equal(config.supervisor, absolute("native", "mandelbulber-supervisor.exe"));
+  assert.equal(config.supervisorSha256, "b".repeat(64));
+});
+
+test("rejects incomplete supervisor configuration", () => {
+  assert.throws(
+    () => loadConfigFromEnvironment({
+      ...baseEnvironment(),
+      [CONFIG_ENV.supervisor]: absolute("native", "mandelbulber-supervisor.exe"),
+    }),
+    (error: unknown) => error instanceof ConfigurationError && error.code === "CONFIG_INCOMPLETE_SUPERVISOR",
+  );
 });
 
 test("rejects missing required roots without echoing path values", () => {

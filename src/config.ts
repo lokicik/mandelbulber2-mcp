@@ -12,6 +12,8 @@ export const CONFIG_ENV = {
   templateRoot: "MANDELBULBER_TEMPLATE_ROOT",
   workRoot: "MANDELBULBER_WORK_ROOT",
   capabilityProfile: "MANDELBULBER_CAPABILITY_PROFILE",
+  supervisor: "MANDELBULBER_SUPERVISOR",
+  supervisorSha256: "MANDELBULBER_SUPERVISOR_SHA256",
 } as const;
 
 export type ConfigurationErrorCode =
@@ -21,7 +23,8 @@ export type ConfigurationErrorCode =
   | "CONFIG_INCOMPLETE_EXECUTABLE"
   | "CONFIG_EXECUTABLE_OUTSIDE_ROOT"
   | "CONFIG_OVERLAPPING_ROOTS"
-  | "CONFIG_INVALID_PROFILE";
+  | "CONFIG_INVALID_PROFILE"
+  | "CONFIG_INCOMPLETE_SUPERVISOR";
 
 export class ConfigurationError extends Error {
   readonly code: ConfigurationErrorCode;
@@ -40,6 +43,8 @@ export interface ServerConfig {
   readonly templateRoot: string;
   readonly workRoot: string;
   readonly capabilityProfile?: CapabilityProfile;
+  readonly supervisor?: string;
+  readonly supervisorSha256?: string;
 }
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -108,6 +113,8 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
   const executableRootValue = optionalValue(environment, CONFIG_ENV.executableRoot);
   const executableSha256 = optionalValue(environment, CONFIG_ENV.executableSha256)?.toLowerCase();
 
+  const supervisorValue = optionalValue(environment, CONFIG_ENV.supervisor);
+  const supervisorSha256 = optionalValue(environment, CONFIG_ENV.supervisorSha256)?.toLowerCase();
   if ((executableValue === undefined) !== (executableRootValue === undefined)) {
     throw new ConfigurationError(
       "CONFIG_INCOMPLETE_EXECUTABLE",
@@ -137,6 +144,19 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
   }
 
   let executable: string | undefined;
+
+  if ((supervisorValue === undefined) !== (supervisorSha256 === undefined)) {
+    throw new ConfigurationError(
+      "CONFIG_INCOMPLETE_SUPERVISOR",
+      `${CONFIG_ENV.supervisor} and ${CONFIG_ENV.supervisorSha256} must be configured together.`,
+    );
+  }
+  if (supervisorSha256 !== undefined && !/^[a-f0-9]{64}$/.test(supervisorSha256)) {
+    throw new ConfigurationError(
+      "CONFIG_INVALID_HASH",
+      `Environment variable ${CONFIG_ENV.supervisorSha256} must be a lowercase or uppercase SHA-256 value.`,
+    );
+  }
   let executableRoot: string | undefined;
   if (executableValue !== undefined && executableRootValue !== undefined) {
     executable = requireAbsolutePath(executableValue, CONFIG_ENV.executable);
@@ -157,6 +177,10 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
     templateRoot,
     workRoot,
     capabilityProfile,
+    ...(supervisorValue === undefined || supervisorSha256 === undefined ? {} : {
+      supervisor: requireAbsolutePath(supervisorValue, CONFIG_ENV.supervisor),
+      supervisorSha256,
+    }),
   });
 }
 

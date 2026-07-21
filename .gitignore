@@ -7,5 +7,6 @@ coverage/
 .tools/
 .tools-downloads/
 .runtime-tests/
+build/
 *.log
 

@@ -21,6 +21,11 @@ export interface ProcessRequest {
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
   readonly onSpawn?: (pid: number) => void;
+  readonly supervisor?: {
+    readonly command: string;
+    readonly memoryBytes: number;
+    readonly activeProcessLimit: number;
+  };
 }
 
 interface Capture { readonly chunks: Buffer[]; bytes: number; truncated: boolean }
@@ -93,7 +98,15 @@ export async function runProcess(request: ProcessRequest): Promise<ProcessResult
   const stderr: Capture = { chunks: [], bytes: 0, truncated: false };
   let child: ChildProcess;
   try {
-    child = spawn(request.command, [...request.args], {
+    const command = request.supervisor?.command ?? request.command;
+    const args = request.supervisor === undefined ? [...request.args] : [
+      "--protocol", "1",
+      "--parent-pid", String(process.pid),
+      "--memory-bytes", String(request.supervisor.memoryBytes),
+      "--active-process-limit", String(request.supervisor.activeProcessLimit),
+      "--", request.command, ...request.args,
+    ];
+    child = spawn(command, args, {
       cwd: request.cwd,
       env: request.env,
       shell: false,
