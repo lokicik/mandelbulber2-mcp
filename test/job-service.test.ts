@@ -21,13 +21,6 @@ function success(stdout = ""): ProcessResult {
   };
 }
 
-function cancelled(): ProcessResult {
-  return {
-    started: true, exitCode: null, durationMs: 5, timedOut: true,
-    stdout: "", stderr: "", stdoutTruncated: false, stderrTruncated: false,
-  };
-}
-
 function png(width: number, height: number): Buffer {
   const bytes = Buffer.alloc(33);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
@@ -75,6 +68,37 @@ async function waitForState(service: JobService, jobId: string, states: readonly
   }
   throw new Error("job state timeout");
 }
+
+test("failed synchronous renders remove staged outputs and expose no artifact", async () => {
+  const execute: ProcessExecutor = async (request) => {
+    if (request.args[0] === "--version") return success("Mandelbulber 2.34\n");
+    const outputIndex = request.args.indexOf("--output");
+    const output = request.args[outputIndex + 1];
+    assert.ok(output);
+    await writeFile(output, png(64, 48));
+    return {
+      ...success("Renderer reported failure\n"),
+      exitCode: 1,
+      stderr: "render failure",
+    };
+  };
+  const context = await fixture(execute);
+  try {
+    const result = await context.tools.render({
+      scenePath: context.scenePath,
+      expectedSha256: context.sceneSha256,
+      width: 64,
+      height: 48,
+      outputName: "failed-preview",
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.artifacts, undefined);
+    assert.equal(result.process?.logPath, undefined);
+    const workspaceId = context.scenePath.split("/")[1] as string;
+    assert.equal((await context.tools.foundation.status(workspaceId)).artifactCount, 0);
+    assert.deepEqual(await context.tools.policy.listWorkspaceOutput(workspaceId), []);
+  } finally { await rm(context.root, { recursive: true, force: true }); }
+});
 
 test("finite jobs persist fixed execution metadata but expose only opaque public status", async () => {
   const execute: ProcessExecutor = async (request) => {
@@ -136,7 +160,11 @@ test("running jobs can be cancelled and settle before cancellation returns", asy
       if (request.signal?.aborted) resolve();
       else request.signal?.addEventListener("abort", () => resolve(), { once: true });
     });
-    return cancelled();
+    const outputIndex = request.args.indexOf("--output");
+    const output = request.args[outputIndex + 1];
+    assert.ok(output);
+    await writeFile(output, png(64, 48));
+    return success("Image saved after cancellation request\n");
   };
   const context = await fixture(execute);
   const jobs = await JobService.create(context.config, context.tools);
@@ -157,6 +185,11 @@ test("running jobs can be cancelled and settle before cancellation returns", asy
     assert.equal(result.job?.state, "cancelled");
     assert.equal(result.job?.cancellationRequested, true);
     assert.equal(result.job?.progress.percent, 100);
+    const workspaceId = context.scenePath.split("/")[1] as string;
+    const workspace = await context.tools.foundation.status(workspaceId);
+    assert.equal(workspace.artifactCount, 0);
+    const outputs = await context.tools.policy.listWorkspaceOutput(workspaceId);
+    assert.deepEqual(outputs, []);
   } finally {
     await jobs.shutdown();
     await rm(context.root, { recursive: true, force: true });

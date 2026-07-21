@@ -33,5 +33,6 @@ export async function createMcpServer(config: ServerConfig): Promise<McpServer> 
   registerJobTools(server, jobService);
   registerResources(server, foundationService);
   shutdownHooks.set(server, () => jobService.shutdown());
+  server.server.onclose = () => { void jobService.shutdown(); };
   return server;
 }

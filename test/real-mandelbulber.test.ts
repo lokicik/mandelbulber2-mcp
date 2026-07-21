@@ -82,6 +82,44 @@ test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled
     assert.equal(state.job?.state, "succeeded", JSON.stringify(state.job?.diagnostics));
     assert.equal(state.job?.artifact?.width, 64);
     assert.equal(state.job?.artifact?.height, 48);
+
+    const slower = await foundation.scenePatch({
+      adapterId: "mandelbulber-2.34-windows",
+      scenePath: camera.scene.path,
+      expectedSha256: camera.scene.sha256,
+      expectedRevision: 2,
+      edits: [{ name: "detail_level", value: 0.01 }],
+    });
+    assert.equal(slower.ok, true, JSON.stringify(slower.diagnostics));
+    assert.ok(slower.scene);
+    const cancelling = await jobs.submit({
+      adapterId: "mandelbulber-2.34-windows",
+      scenePath: slower.scene.path,
+      expectedSha256: slower.scene.sha256,
+      expectedRevision: 3,
+      width: 512,
+      height: 512,
+      outputName: "cancelled-job",
+    });
+    assert.equal(cancelling.ok, true, JSON.stringify(cancelling.diagnostics));
+    assert.ok(cancelling.job);
+    let renderPid: number | null = null;
+    for (let attempt = 0; attempt < 200 && renderPid === null; attempt += 1) {
+      const internal = await jobs.store.read(cancelling.job.jobId);
+      renderPid = internal.runningPid;
+      if (internal.state !== "queued" && internal.state !== "running") break;
+      if (renderPid === null) await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(renderPid, "The real render process must start before cancellation.");
+    const cancelledJob = await jobs.cancel({ jobId: cancelling.job.jobId });
+    assert.equal(cancelledJob.ok, true, JSON.stringify(cancelledJob.diagnostics));
+    assert.equal(cancelledJob.job?.state, "cancelled");
+    assert.equal((await service.foundation.status(workspaceId)).artifactCount, 3);
+    assert.equal((await service.policy.listWorkspaceOutput(workspaceId)).some((name) => name.startsWith("cancelled-job")), false);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    let stillAlive = true;
+    try { process.kill(renderPid, 0); } catch { stillAlive = false; }
+    assert.equal(stillAlive, false, "The cancelled Mandelbulber PID must be gone.");
   } finally {
     await jobs.shutdown();
   }

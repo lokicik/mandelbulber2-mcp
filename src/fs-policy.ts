@@ -162,7 +162,7 @@ export class FilesystemPolicy {
   }
 
   async createWorkspace(destinationName: string): Promise<{ workspaceId: string; logicalScenePath: string }> {
-    await this.requireQuota();
+    await this.assertWorkspaceQuota(POLICY.maxSceneBytes);
     const workspaceId = randomUUID();
     const workspacePath = path.join(this.workRoot, "workspaces", workspaceId);
     await mkdir(workspacePath, { mode: 0o700 });
@@ -211,6 +211,23 @@ export class FilesystemPolicy {
     return readdir(outputPath);
   }
 
+  async removeWorkspaceOutputs(workspaceId: string, filenames: readonly string[]): Promise<void> {
+    for (const filename of filenames) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(?:png|log)$/.test(filename)) {
+        throw new PolicyError("PATH_INVALID_LOGICAL", "The output filename is invalid.");
+      }
+      const logicalPath = `workspaces/${workspaceId}/output/${filename}`;
+      const absolutePath = this.managedPath(logicalPath);
+      await rejectLinkedComponents(this.workRoot, absolutePath, false);
+      const stats = await lstat(absolutePath, { bigint: true }).catch(() => undefined);
+      if (stats === undefined) continue;
+      if (!stats.isFile() || stats.isSymbolicLink() || stats.nlink !== 1n) {
+        throw new PolicyError("PATH_LINK_REJECTED", "A staged output is linked or has the wrong type.");
+      }
+      await rm(absolutePath, { force: false });
+    }
+  }
+
   private async readFile(root: string, absolutePath: string, logicalPath: string): Promise<AdmittedFile> {
     await rejectLinkedComponents(root, absolutePath, true);
     const before = await stat(absolutePath, { bigint: true }).catch(() => undefined);
@@ -247,10 +264,13 @@ export class FilesystemPolicy {
     }
   }
 
-  private async requireQuota(): Promise<void> {
+  async assertWorkspaceQuota(reserveBytes = 0): Promise<void> {
+    if (!Number.isSafeInteger(reserveBytes) || reserveBytes < 0 || reserveBytes > POLICY.maxWorkRootBytes) {
+      throw new PolicyError("POLICY_QUOTA_EXCEEDED", "The requested workspace reservation exceeds policy.");
+    }
     const workspacesRoot = path.join(this.workRoot, "workspaces");
     await mkdir(workspacesRoot, { recursive: true, mode: 0o700 });
-    let total = 0;
+    let total = reserveBytes;
     const pending = [workspacesRoot];
     while (pending.length > 0) {
       const current = pending.pop();
@@ -261,7 +281,13 @@ export class FilesystemPolicy {
         }
         const entryPath = path.join(current, entry.name);
         if (entry.isDirectory()) pending.push(entryPath);
-        else if (entry.isFile()) total += Number((await stat(entryPath, { bigint: true })).size);
+        else if (entry.isFile()) {
+          const entryStats = await stat(entryPath, { bigint: true });
+          if (entryStats.nlink !== 1n) {
+            throw new PolicyError("PATH_LINK_REJECTED", "A hard-linked file was found inside the managed workspace root.");
+          }
+          total += Number(entryStats.size);
+        }
         if (total > POLICY.maxWorkRootBytes) {
           throw new PolicyError("POLICY_QUOTA_EXCEEDED", "The managed workspace quota is exhausted.");
         }

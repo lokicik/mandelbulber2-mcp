@@ -19,6 +19,7 @@ export async function runStdioServer(): Promise<void> {
 
   process.once("SIGINT", () => void shutdown());
   process.once("SIGTERM", () => void shutdown());
+  process.stdin.once("end", () => void shutdown());
   await server.connect(transport);
 }
 

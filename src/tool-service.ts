@@ -22,6 +22,7 @@ import {
 import { createDiagnostic, internalFailureDiagnostic } from "./diagnostics.js";
 import { FractError } from "./fract.js";
 import { FoundationStore } from "./foundation-store.js";
+import type { ManifestArtifact } from "./manifest.js";
 import { FilesystemPolicy, PolicyError } from "./fs-policy.js";
 import { IMPLEMENTATION_BASELINE_COMMIT, MandelbulberRuntime } from "./mandelbulber.js";
 import type { ProcessExecutor } from "./mandelbulber.js";
@@ -241,13 +242,23 @@ export class ToolService {
     }, (operationId, diagnostic) => FractValidateOutputSchema.parse({ ok: false, operationId, mandelbulberVersion: null, diagnostics: [diagnostic] }));
   }
 
-  async render(input: FractRenderPreviewInput, signal?: AbortSignal, onSpawn?: (pid: number) => void): Promise<RenderOutput> {
+  async render(
+    input: FractRenderPreviewInput,
+    signal?: AbortSignal,
+    onSpawn?: (pid: number) => void,
+    recordArtifacts = true,
+  ): Promise<RenderOutput> {
     const workspaceId = input.scenePath.split("/")[1];
     if (workspaceId === undefined) throw new Error("PATH_INVALID_LOGICAL");
-    return withWorkspaceLock(workspaceId, () => this.renderUnlocked(input, signal, onSpawn));
+    return withWorkspaceLock(workspaceId, () => this.renderUnlocked(input, signal, onSpawn, recordArtifacts));
   }
 
-  private async renderUnlocked(input: FractRenderPreviewInput, signal?: AbortSignal, onSpawn?: (pid: number) => void): Promise<RenderOutput> {
+  private async renderUnlocked(
+    input: FractRenderPreviewInput,
+    signal?: AbortSignal,
+    onSpawn?: (pid: number) => void,
+    recordArtifacts = true,
+  ): Promise<RenderOutput> {
     const failure = (operationId: string, diagnostic: Diagnostic): RenderOutput => FractRenderPreviewOutputSchema.parse({
       ok: false, operationId, mandelbulberVersion: null, diagnostics: [diagnostic],
       render: { requestedWidth: input.width, requestedHeight: input.height, format: "png", validationStrength: "static-subset" },
@@ -272,24 +283,36 @@ export class ToolService {
       if (result.artifactError !== undefined) diagnostics.push(createDiagnostic("error", result.artifactError, SAFE_MESSAGES[result.artifactError] as string));
       if (!result.logExists) diagnostics.push(createDiagnostic("warning", "ARTIFACT_MISSING", "Mandelbulber did not create the requested diagnostic log; PNG verification is unaffected."));
       const ok = diagnostics.every((diagnostic) => diagnostic.severity !== "error") && result.png !== undefined && result.artifactFile !== undefined;
-      if (ok && result.png !== undefined && result.artifactFile !== undefined) {
-        await this.foundation.recordArtifact({
+      const cleanupExpectedOutputs = () => this.policy.removeWorkspaceOutputs(workspaceId, [
+        `${input.outputName}.png`, `${input.outputName}.log`,
+      ]);
+      if (!ok) {
+        await cleanupExpectedOutputs();
+      }
+      if (ok && result.png !== undefined && result.artifactFile !== undefined && recordArtifacts) {
+        const artifacts: Array<Omit<ManifestArtifact, "artifactId" | "createdAt">> = [{
           kind: "image", logicalPath: result.pngLogicalPath, sha256: result.png.sha256,
           sizeBytes: result.png.sizeBytes, mediaType: "image/png",
           sceneSha256: validated.scene.sha256, width: result.png.width, height: result.png.height,
-        });
+        }];
         if (result.logExists) {
           const log = await this.policy.readManaged(result.logLogicalPath);
-          await this.foundation.recordArtifact({
+          artifacts.push({
             kind: "log", logicalPath: result.logLogicalPath, sha256: log.sha256,
             sizeBytes: log.bytes.length, mediaType: "text/plain", sceneSha256: validated.scene.sha256,
           });
         }
+        try {
+          await this.foundation.recordArtifacts(artifacts);
+        } catch (error) {
+          await cleanupExpectedOutputs().catch(() => undefined);
+          throw error;
+        }
       }
       return FractRenderPreviewOutputSchema.parse({
         ok, operationId, mandelbulberVersion: "2.34", diagnostics, scene: sceneMetadata(validated.scene),
-        process: processMetadata(result.process, result.logExists ? result.logLogicalPath : undefined),
-        ...(result.png === undefined || result.artifactFile === undefined ? {} : { artifacts: [{
+        process: processMetadata(result.process, ok && result.logExists ? result.logLogicalPath : undefined),
+        ...(!ok || result.png === undefined || result.artifactFile === undefined ? {} : { artifacts: [{
           path: result.pngLogicalPath, sha256: result.png.sha256, sizeBytes: result.png.sizeBytes,
           mediaType: "image/png", width: result.png.width, height: result.png.height,
         }] }),

@@ -164,6 +164,7 @@ export class MandelbulberRuntime {
       const logAbsolutePath = this.policy.managedPath(logLogicalPath);
       const before = new Set(await this.policy.listWorkspaceOutput(input.workspaceId));
       if (before.has(`${input.outputName}.png`) || before.has(`${input.outputName}.log`)) throw new Error("ARTIFACT_UNEXPECTED_FILE");
+      await this.policy.assertWorkspaceQuota(POLICY.maxPngBytes + POLICY.maxCaptureBytes);
       const profilePath = this.policy.managedPath(`workspaces/${input.workspaceId}/profile`);
       await prepareProfile(profilePath);
       const result = await this.execute({

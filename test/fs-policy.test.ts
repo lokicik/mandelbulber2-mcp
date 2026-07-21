@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { ServerConfig } from "../src/config.js";
+import { POLICY } from "../src/contracts.js";
 import { FilesystemPolicy, PolicyError } from "../src/fs-policy.js";
 import { createManifest, readManifest, writeNewManifest } from "../src/manifest.js";
 
@@ -26,6 +27,14 @@ test("admits regular template files and reports a stable hash", async () => {
     const admitted = await policy.readTemplate("templates/scene.fract");
     assert.equal(admitted.bytes.toString(), "scene bytes");
     assert.match(admitted.sha256, /^[a-f0-9]{64}$/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("rejects workspace reservations that exceed the global quota", async () => {
+  const { root, policy } = await fixture();
+  try {
+    await assert.rejects(policy.assertWorkspaceQuota(POLICY.maxWorkRootBytes + 1), (error: unknown) =>
+      error instanceof PolicyError && error.code === "POLICY_QUOTA_EXCEEDED");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

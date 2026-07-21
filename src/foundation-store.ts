@@ -246,16 +246,37 @@ export class FoundationStore {
   }
 
   async recordArtifact(input: Omit<ManifestArtifact, "artifactId" | "createdAt">): Promise<ManifestArtifact> {
-    const workspaceId = input.logicalPath.split("/")[1];
+    const artifacts = await this.recordArtifacts([input]);
+    const artifact = artifacts[0];
+    if (artifact === undefined) throw new Error("RESOURCE_NOT_FOUND");
+    return artifact;
+  }
+
+  async recordArtifacts(
+    inputs: readonly Omit<ManifestArtifact, "artifactId" | "createdAt">[],
+  ): Promise<readonly ManifestArtifact[]> {
+    if (inputs.length < 1 || inputs.length > 2) throw new Error("POLICY_QUOTA_EXCEEDED");
+    const workspaceId = inputs[0]?.logicalPath.split("/")[1];
     if (workspaceId === undefined) throw new Error("PATH_INVALID_LOGICAL");
-    requireArtifactPath(input.logicalPath, workspaceId, input.kind);
+    const sceneSha256 = inputs[0]?.sceneSha256;
+    for (const input of inputs) {
+      if (input.logicalPath.split("/")[1] !== workspaceId || input.sceneSha256 !== sceneSha256) {
+        throw new Error("VALIDATION_UNAPPROVED_DELTA");
+      }
+      requireArtifactPath(input.logicalPath, workspaceId, input.kind);
+    }
     const current = requireManifestV2(await readManifest(this.policy, workspaceId));
     if (current.lifecycle.state !== "active") throw new Error("WORKSPACE_ARCHIVED");
-    if (current.scene.currentSha256 !== input.sceneSha256) throw new Error("VALIDATION_UNAPPROVED_DELTA");
-    const artifact: ManifestArtifact = { ...input, artifactId: randomUUID(), createdAt: new Date().toISOString() };
-    const updated = WorkspaceManifestV2Schema.parse({ ...current, artifacts: [...current.artifacts, artifact] });
+    if (current.scene.currentSha256 !== sceneSha256) throw new Error("VALIDATION_UNAPPROVED_DELTA");
+    const timestamp = new Date().toISOString();
+    const artifacts = inputs.map((input) => ({
+      ...input, artifactId: randomUUID(), createdAt: timestamp,
+    } satisfies ManifestArtifact));
+    const updated = WorkspaceManifestV2Schema.parse({
+      ...current, artifacts: [...current.artifacts, ...artifacts],
+    });
     await replaceManifest(this.policy, updated);
-    return artifact;
+    return artifacts;
   }
 
   async readArtifact(workspaceId: string, artifactId: string, expectedKind: "image" | "log"): Promise<{

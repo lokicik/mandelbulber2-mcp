@@ -17,7 +17,9 @@ import {
   type RenderSubmitInput,
 } from "./job-contracts.js";
 import { JobStore, RenderJobRecordSchema, type RenderJobRecord } from "./job-store.js";
+import type { ManifestArtifact } from "./manifest.js";
 import type { ToolService } from "./tool-service.js";
+import { withWorkspaceLock } from "./workspace-lock.js";
 
 type SubmitOutput = z.infer<typeof RenderSubmitOutputSchema>;
 type StatusOutput = z.infer<typeof RenderStatusOutputSchema>;
@@ -65,6 +67,7 @@ export class JobService {
   private readonly queue: string[] = [];
   private readonly controllers = new Map<string, AbortController>();
   private readonly pidWrites = new Map<string, Promise<void>>();
+  private readonly jobTails = new Map<string, Promise<void>>();
   private readonly active = new Map<string, Promise<void>>();
   private draining = false;
   private shuttingDown = false;
@@ -174,40 +177,65 @@ export class JobService {
   async cancel(input: RenderCancelInput): Promise<CancelOutput> {
     return this.execute("render_cancel", async (operationId) => {
       await this.pidWrites.get(input.jobId)?.catch(() => undefined);
-      let record = await this.store.read(input.jobId);
-      if (record.state === "succeeded" || record.state === "failed" || record.state === "cancelled") {
-        throw new Error("JOB_NOT_CANCELLABLE");
-      }
-      record = RenderJobRecordSchema.parse({ ...record, cancellationRequested: true });
-      await this.store.replace(record);
-      if (record.state === "queued") {
-        const index = this.queue.indexOf(record.jobId);
-        if (index >= 0) this.queue.splice(index, 1);
-        record = RenderJobRecordSchema.parse({
-          ...record, state: "cancelled", progress: { phase: "cancelled", percent: 100 },
-          completedAt: new Date().toISOString(), runningPid: null,
-        });
-        await this.store.replace(record);
-      } else {
+      let record = await this.withJobLock(input.jobId, async () => {
+        let current = await this.store.read(input.jobId);
+        if (current.state === "succeeded" || current.state === "failed" || current.state === "cancelled") {
+          throw new Error("JOB_NOT_CANCELLABLE");
+        }
+        current = RenderJobRecordSchema.parse({ ...current, cancellationRequested: true });
+        if (current.state === "queued") {
+          const index = this.queue.indexOf(current.jobId);
+          if (index >= 0) this.queue.splice(index, 1);
+          current = RenderJobRecordSchema.parse({
+            ...current, state: "cancelled", progress: { phase: "cancelled", percent: 100 },
+            completedAt: new Date().toISOString(), runningPid: null,
+          });
+        }
+        await this.store.replace(current);
+        return current;
+      });
+      if (record.state === "running") {
         this.controllers.get(record.jobId)?.abort();
         await this.active.get(record.jobId);
         record = await this.store.read(record.jobId);
       }
+
       return RenderCancelOutputSchema.parse({
         ok: true, operationId, mandelbulberVersion: "2.34", diagnostics: [], job: publicJob(record),
       });
     }, RenderCancelOutputSchema);
   }
-
   async shutdown(): Promise<void> {
     this.shuttingDown = true;
     for (const [jobId, controller] of this.controllers) {
       await this.pidWrites.get(jobId)?.catch(() => undefined);
-      const record = await this.store.read(jobId);
-      await this.store.replace(RenderJobRecordSchema.parse({ ...record, cancellationRequested: true }));
+      await this.withJobLock(jobId, async () => {
+        const record = await this.store.read(jobId);
+        if (record.state === "running") {
+          await this.store.replace(RenderJobRecordSchema.parse({ ...record, cancellationRequested: true }));
+        }
+      });
       controller.abort();
     }
     await Promise.allSettled(this.active.values());
+  }
+
+  private withJobLock<T>(jobId: string, body: () => Promise<T>): Promise<T> {
+    const previous = this.jobTails.get(jobId) ?? Promise.resolve();
+    const operation = previous.then(body);
+    const settled = operation.then(() => undefined, () => undefined);
+    this.jobTails.set(jobId, settled);
+    void settled.then(() => {
+      if (this.jobTails.get(jobId) === settled) this.jobTails.delete(jobId);
+    });
+    return operation;
+  }
+
+  private cleanupOutputs(record: RenderJobRecord): Promise<void> {
+    return withWorkspaceLock(record.workspaceId, () =>
+      this.renderService.policy.removeWorkspaceOutputs(record.workspaceId, [
+        `${record.request.outputName}.png`, `${record.request.outputName}.log`,
+      ]));
   }
 
   private requireProduction(): void {
@@ -219,7 +247,7 @@ export class JobService {
   private schedule(): void {
     if (this.draining || this.shuttingDown) return;
     this.draining = true;
-    queueMicrotask(() => { void this.drain(); });
+    queueMicrotask(() => { void this.drain().catch(() => undefined); });
   }
 
   private async drain(): Promise<void> {
@@ -241,16 +269,22 @@ export class JobService {
   }
 
   private async runOne(jobId: string): Promise<void> {
-    let record = await this.store.read(jobId);
-    if (record.state !== "queued") return;
+    const started = await this.withJobLock(jobId, async () => {
+      let current = await this.store.read(jobId);
+      if (current.state !== "queued") return undefined;
+      current = RenderJobRecordSchema.parse({
+        ...current, state: "running", progress: { phase: "rendering", percent: 5 },
+        startedAt: new Date().toISOString(), runningPid: null,
+      });
+      await this.store.replace(current);
+      return current;
+    });
+    if (started === undefined) return;
+    let record = started;
     const controller = new AbortController();
     this.controllers.set(jobId, controller);
-    record = RenderJobRecordSchema.parse({
-      ...record, state: "running", progress: { phase: "rendering", percent: 5 },
-      startedAt: new Date().toISOString(), runningPid: null,
-    });
-    await this.store.replace(record);
     let pidPersistence = Promise.resolve();
+    let artifactAdmitted = false;
     try {
       const result = await this.renderService.render({
         scenePath: record.scene.path,
@@ -259,66 +293,92 @@ export class JobService {
         height: record.request.height,
         outputName: record.request.outputName,
       }, controller.signal, (pid) => {
-        record = RenderJobRecordSchema.parse({ ...record, runningPid: pid });
-        const pidWrite = this.store.replace(record);
+        const pidWrite = this.withJobLock(jobId, async () => {
+          const current = await this.store.read(jobId);
+          if (current.state !== "running") return;
+          record = RenderJobRecordSchema.parse({ ...current, runningPid: pid });
+          await this.store.replace(record);
+        });
         pidPersistence = pidWrite;
         this.pidWrites.set(jobId, pidWrite);
         void pidWrite.finally(() => {
           if (this.pidWrites.get(jobId) === pidWrite) this.pidWrites.delete(jobId);
         }).catch(() => undefined);
-      });
+      }, false);
       await pidPersistence;
-      const persisted = await this.store.read(jobId);
-      record = RenderJobRecordSchema.parse({ ...record, cancellationRequested: persisted.cancellationRequested });
-      record = RenderJobRecordSchema.parse({
-        ...record, progress: { phase: "verifying", percent: 90 }, runningPid: null,
-        process: result.process === undefined ? undefined : processForJob(result.process),
-        diagnostics: result.diagnostics,
-      });
-      await this.store.replace(record);
-      if (record.cancellationRequested || controller.signal.aborted) {
+      await this.withJobLock(jobId, async () => {
+        const current = await this.store.read(jobId);
         record = RenderJobRecordSchema.parse({
-          ...record, state: "cancelled", progress: { phase: "cancelled", percent: 100 },
-          completedAt: new Date().toISOString(), runningPid: null,
+          ...current, progress: { phase: "verifying", percent: 90 }, runningPid: null,
+          process: result.process === undefined ? undefined : processForJob(result.process),
+          diagnostics: result.diagnostics,
         });
-      } else if (result.ok && result.artifacts?.[0] !== undefined) {
-        const rendered = result.artifacts[0];
-        const workspace = await this.renderService.foundation.status(record.workspaceId);
-        const admitted = [...workspace.artifacts].reverse().find((artifact) => artifact.sha256 === rendered.sha256 && artifact.kind === "image");
-        if (admitted === undefined) throw new Error("JOB_PERSISTENCE_FAILED");
-        record = RenderJobRecordSchema.parse({
-          ...record, state: "succeeded", progress: { phase: "complete", percent: 100 },
-          completedAt: new Date().toISOString(), runningPid: null,
-          artifact: {
-            artifactId: admitted.artifactId,
-            uri: `mandelbulber://workspace/${record.workspaceId}/artifact/${admitted.artifactId}`,
-            sha256: rendered.sha256, sizeBytes: rendered.sizeBytes, mediaType: "image/png",
+        await this.store.replace(record);
+
+        if (record.cancellationRequested || controller.signal.aborted) {
+          await this.cleanupOutputs(record);
+          record = RenderJobRecordSchema.parse({
+            ...record, state: "cancelled", progress: { phase: "cancelled", percent: 100 },
+            completedAt: new Date().toISOString(), runningPid: null,
+          });
+        } else if (result.ok && result.artifacts?.[0] !== undefined) {
+          const rendered = result.artifacts[0];
+          const inputs: Array<Omit<ManifestArtifact, "artifactId" | "createdAt">> = [{
+            kind: "image", logicalPath: rendered.path, sha256: rendered.sha256,
+            sizeBytes: rendered.sizeBytes, mediaType: "image/png", sceneSha256: record.scene.sha256,
             width: rendered.width, height: rendered.height,
-          },
-        });
-      } else {
-        record = RenderJobRecordSchema.parse({
-          ...record, state: "failed", progress: { phase: "failed", percent: 100 },
-          completedAt: new Date().toISOString(), runningPid: null,
-        });
-      }
-      await this.store.replace(record);
+          }];
+          if (result.process?.logPath !== undefined) {
+            const log = await this.renderService.policy.readManaged(result.process.logPath);
+            inputs.push({
+              kind: "log", logicalPath: result.process.logPath, sha256: log.sha256,
+              sizeBytes: log.bytes.length, mediaType: "text/plain", sceneSha256: record.scene.sha256,
+            });
+          }
+          const admitted = await withWorkspaceLock(record.workspaceId, () =>
+            this.renderService.foundation.recordArtifacts(inputs));
+          const image = admitted.find((artifact) => artifact.kind === "image");
+          if (image === undefined) throw new Error("JOB_PERSISTENCE_FAILED");
+          artifactAdmitted = true;
+          record = RenderJobRecordSchema.parse({
+            ...record, state: "succeeded", progress: { phase: "complete", percent: 100 },
+            completedAt: new Date().toISOString(), runningPid: null,
+            artifact: {
+              artifactId: image.artifactId,
+              uri: `mandelbulber://workspace/${record.workspaceId}/artifact/${image.artifactId}`,
+              sha256: rendered.sha256, sizeBytes: rendered.sizeBytes, mediaType: "image/png",
+              width: rendered.width, height: rendered.height,
+            },
+          });
+        } else {
+          await this.cleanupOutputs(record);
+          record = RenderJobRecordSchema.parse({
+            ...record, state: "failed", progress: { phase: "failed", percent: 100 },
+            completedAt: new Date().toISOString(), runningPid: null,
+          });
+        }
+        await this.store.replace(record);
+      });
     } catch (error) {
       await pidPersistence.catch(() => undefined);
-      const persisted = await this.store.read(jobId).catch(() => record);
-      record = RenderJobRecordSchema.parse({ ...record, cancellationRequested: persisted.cancellationRequested });
-      const diagnostic = diagnosticFromError(error);
-      record = RenderJobRecordSchema.parse({
-        ...record, state: record.cancellationRequested || controller.signal.aborted ? "cancelled" : "failed",
-        progress: record.cancellationRequested || controller.signal.aborted
-          ? { phase: "cancelled", percent: 100 } : { phase: "failed", percent: 100 },
-        completedAt: new Date().toISOString(), runningPid: null,
-        diagnostics: [...record.diagnostics, diagnostic].slice(0, 100),
+      await this.withJobLock(jobId, async () => {
+        const current = await this.store.read(jobId).catch(() => record);
+        record = RenderJobRecordSchema.parse({
+          ...current, cancellationRequested: current.cancellationRequested || controller.signal.aborted,
+        });
+        if (!artifactAdmitted) await this.cleanupOutputs(record).catch(() => undefined);
+        const diagnostic = diagnosticFromError(error);
+        const cancelled = record.cancellationRequested || controller.signal.aborted;
+        record = RenderJobRecordSchema.parse({
+          ...record, state: cancelled ? "cancelled" : "failed",
+          progress: cancelled ? { phase: "cancelled", percent: 100 } : { phase: "failed", percent: 100 },
+          completedAt: new Date().toISOString(), runningPid: null,
+          diagnostics: [...record.diagnostics, diagnostic].slice(0, 100),
+        });
+        await this.store.replace(record);
       });
-      await this.store.replace(record);
     }
   }
-
   private async recover(): Promise<void> {
     for (let record of await this.store.list()) {
       if (record.state === "running") {
