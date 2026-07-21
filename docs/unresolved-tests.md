@@ -1,433 +1,178 @@
-# Runtime verification tests
+# Mandelbulber 2.34 runtime verification matrix
 
-## Why these tests remain unresolved
+Status: **current runtime evidence and remaining release gates**
+Last executed: **2026-07-21**
+Executable: `C:\Program Files\Mandelbulber2\mandelbulber2.exe`
+Executable SHA-256: `234cd82629f47909e2aaa3446f10c691a2cccb081dfc093c962f0129e9892779`
 
-No installed or locally built `mandelbulber2` executable was callable during the
-source investigation. The commands below must be run against the executable that
-will be deployed with the MCP. They use only disposable copies and an isolated
-profile; they do not modify the upstream checkout.
+This matrix replaces the pre-installation checklist. Historical 2.35-dev
+expectations are not runtime support claims. The authoritative product roadmap is
+[`implementation-plan.md`](implementation-plan.md).
 
-Run these tests with PowerShell 7 or newer on Windows. Replace only the `$exe`
-assignment. Every Mandelbulber argv element is passed through
-`ProcessStartInfo.ArgumentList`, not a shell command string.
+## Status vocabulary
 
-## One-time harness
+| Status | Meaning |
+| --- | --- |
+| `pass` | Executed against the installed 2.34 executable; conclusion recorded. |
+| `partial` | Core behavior executed, but a privileged/account/platform variant remains. |
+| `pending` | Safe exact command exists but has not been executed. |
+| `blocked` | Requires a dedicated account, privilege, hardware, or upstream change. |
+| `not-release-gating` | Diagnostic research only; capability remains disabled. |
 
-```powershell
-Set-StrictMode -Version Latest
-$ErrorActionPreference = 'Stop'
+## Automated hardening harness
 
-if ($PSVersionTable.PSVersion.Major -lt 7) {
-    throw 'This harness requires PowerShell 7 or newer.'
-}
-
-$workspace = 'C:\Users\LOKMAN\Desktop\personalProjects\mandelbulb-workspace'
-$exe = 'C:\REPLACE\WITH\Mandelbulber\mandelbulber2.exe'
-$sourceTemplate = Join-Path $workspace 'mandelbulber2\mandelbulber2\deploy\share\mandelbulber2\toolbar\mandelbulb_power_2.fract'
-$flightSource = Join-Path $workspace 'mandelbulber2\mandelbulber2\deploy\share\mandelbulber2\examples\flight_anim_menger sponge_3.fract'
-$keyframeSource = Join-Path $workspace 'mandelbulber2\mandelbulber2\deploy\share\mandelbulber2\examples\keyframe_anim_mandelbulb.fract'
-
-$exe = (Resolve-Path -LiteralPath $exe).Path
-$sourceTemplate = (Resolve-Path -LiteralPath $sourceTemplate).Path
-$flightSource = (Resolve-Path -LiteralPath $flightSource).Path
-$keyframeSource = (Resolve-Path -LiteralPath $keyframeSource).Path
-$installDir = Split-Path -Parent $exe
-
-$sandbox = Join-Path ([IO.Path]::GetTempPath()) ('mandelbulber-mcp-runtime-' + [guid]::NewGuid().ToString('N'))
-$profileRoot = Join-Path $sandbox 'profile'
-$workRoot = Join-Path $sandbox 'work'
-$renderRoot = Join-Path $sandbox 'render'
-New-Item -ItemType Directory -Path $profileRoot,$workRoot,$renderRoot | Out-Null
-
-$scene = Join-Path $workRoot 'scene.fract'
-$output = Join-Path $renderRoot 'preview.png'
-$log = Join-Path $renderRoot 'preview.log'
-Copy-Item -LiteralPath $sourceTemplate -Destination $scene
-
-$oldHome = $env:HOME
-$oldUserProfile = $env:USERPROFILE
-$env:HOME = $profileRoot
-$env:USERPROFILE = $profileRoot
-
-function Invoke-Mandelbulber {
-    param(
-        [Parameter(Mandatory)] [string[]] $Arguments,
-        [int] $TimeoutSeconds = 30
-    )
-
-    $psi = [Diagnostics.ProcessStartInfo]::new()
-    $psi.FileName = $exe
-    $psi.WorkingDirectory = $installDir
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.CreateNoWindow = $true
-    foreach ($argument in $Arguments) {
-        [void]$psi.ArgumentList.Add($argument)
-    }
-
-    $process = [Diagnostics.Process]::new()
-    $process.StartInfo = $psi
-    $startedAt = [DateTimeOffset]::UtcNow
-    if (-not $process.Start()) { throw 'Mandelbulber process did not start.' }
-    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
-    $stderrTask = $process.StandardError.ReadToEndAsync()
-    $timedOut = -not $process.WaitForExit($TimeoutSeconds * 1000)
-    if ($timedOut) {
-        try { $process.Kill($true) } catch { }
-        $process.WaitForExit()
-    }
-    $stdout = $stdoutTask.GetAwaiter().GetResult()
-    $stderr = $stderrTask.GetAwaiter().GetResult()
-    $finishedAt = [DateTimeOffset]::UtcNow
-
-    [pscustomobject]@{
-        Arguments = $Arguments
-        ExitCode = if ($timedOut) { $null } else { $process.ExitCode }
-        TimedOut = $timedOut
-        DurationMs = [int]($finishedAt - $startedAt).TotalMilliseconds
-        Stdout = $stdout
-        Stderr = $stderr
-    }
-}
-
-function Get-PngInfo {
-    param([Parameter(Mandatory)] [string] $Path)
-    [byte[]]$bytes = [IO.File]::ReadAllBytes($Path)
-    if ($bytes.Length -lt 24) { throw 'PNG is shorter than 24 bytes.' }
-    [byte[]]$expected = 137,80,78,71,13,10,26,10
-    for ($i = 0; $i -lt 8; $i++) {
-        if ($bytes[$i] -ne $expected[$i]) { throw 'Invalid PNG signature.' }
-    }
-    $chunk = [Text.Encoding]::ASCII.GetString($bytes, 12, 4)
-    if ($chunk -ne 'IHDR') { throw 'First PNG chunk is not IHDR.' }
-    $width = (($bytes[16] -shl 24) -bor ($bytes[17] -shl 16) -bor ($bytes[18] -shl 8) -bor $bytes[19])
-    $height = (($bytes[20] -shl 24) -bor ($bytes[21] -shl 16) -bor ($bytes[22] -shl 8) -bor $bytes[23])
-    [pscustomobject]@{
-        Path = (Resolve-Path -LiteralPath $Path).Path
-        Width = $width
-        Height = $height
-        SizeBytes = $bytes.Length
-        Sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
-    }
-}
-```
-
-When all tests are complete, restore the environment in the same PowerShell
-session:
+The tracked harness runs only fixed test cases, uses `spawn()` without a shell,
+copies the trusted template, and writes to a caller-configured disposable root.
 
 ```powershell
-$env:HOME = $oldHome
-$env:USERPROFILE = $oldUserProfile
-Write-Host "Disposable results remain at: $sandbox"
+Set-Location C:\Users\LOKMAN\Desktop\personalProjects\mandelbulb-workspace\mandelbulber2-mcp
+
+$env:MANDELBULBER_EXECUTABLE = 'C:\Program Files\Mandelbulber2\mandelbulber2.exe'
+$env:MANDELBULBER_SOURCE_TEMPLATE = (
+  Resolve-Path '..\mandelbulber2\mandelbulber2\deploy\share\mandelbulber2\toolbar\mandelbulb_power_2.fract'
+).Path
+$env:MANDELBULBER_HARDENING_ROOT = Join-Path (Resolve-Path '.').Path '.runtime-tests\hardening'
+
+npm run test:runtime-hardening
 ```
 
-Delete `$sandbox` only after reviewing the captured outputs. Do not point it at an
-existing directory.
+Every run creates a unique directory and writes
+`runtime-hardening-report.json`. Review the report before deleting disposable
+data.
 
-## T01 — executable identity and help surfaces
+## Current matrix
+
+| ID | Behavior | Status | Observed 2.34 result | MCP conclusion |
+| --- | --- | --- | --- | --- |
+| T01 | Exact executable/version probe | `pass` | Exact `Mandelbulber 2.34`, admitted hash, exit 0. | Unknown versions/hashes fail closed. |
+| T02 | 64x48 CPU PNG still | `pass` | Process exited; independently valid 64x48 PNG. | Real preview path is admitted. |
+| T03 | stdout/stderr/custom log routing | `partial` | Human progress/errors on stdout/stderr; requested log absent. Default log resolved below the real Windows profile. | Streams/logs are diagnostic only; dedicated-account inventory remains. |
+| T04a | Invalid `--res 0x48` | `pass` | Exit `4294967282` (wrapped `-14`), no artifact. | Server validates dimensions before spawn. |
+| T04b | Invalid `--format gif` | `pass` | Exit `4294967280` (wrapped `-16`), no artifact. | Client cannot select arbitrary formats. |
+| T05 | Missing scene | `pass` | Exit 0 and a 1,410-byte PNG after a header error/default-scene fallback. | Existence, identity, and provenance checks are mandatory. |
+| T06 | Unknown override | `pass` | Warning, exit 0, valid-looking PNG. | Arbitrary `--override` remains excluded. |
+| T07 | Unknown `.fract` record | `pass` | Error/warning, exit 0, valid-looking PNG. | Static validator must reject malformed/unknown deltas. |
+| T08a | `--touch` valid disposable scene | `pass` | Exit 0; hash and size changed from 810 to 786 bytes. | `--touch` is destructive canonical rewriting, never validation. |
+| T08b | `--touch` malformed disposable scene | `pass` | Did not exit in 30 seconds; killed as a tree; file unchanged and unknown record remained. | `--touch` is also unsafe for malformed-input liveness. |
+| T09 | Missing output parent | `pass` | Save error, exit 0, no PNG. | Artifact verification—not exit/stdout—defines success. |
+| T10 | Headless-still script evaluation | `pending` | Not executed on current 2.34 package. | Scripts remain forbidden regardless. |
+| T11 | One-frame flight animation | `pending` | Not executed. | Advanced profile remains disabled. |
+| T12 | One-frame keyframe animation | `pending` | Not executed; 2.34 source has an additional headless risk. | Advanced profile remains disabled. |
+| T13 | Real common-queue liveness/cleanup | `pending`, `not-release-gating` | Source says persistent; real isolated-profile run pending. | Common queue remains permanently excluded. |
+| T14 | Positional scene without `--nogui` | `pending`, `not-release-gating` | May open GUI; manual isolated session required. | MCP always supplies `--nogui`. |
+| T15 | Dedicated Windows account write inventory | `blocked` | Environment-only profile redirection failed; writes resolved below the real profile. | Production release requires restricted-account evidence. |
+| T16 | Privileged symlink/junction/hard-link matrix | `blocked` | Normal test session lacks symlink privilege. | Run in privileged disposable CI; never hide as ordinary pass. |
+| T17 | Real cancellation/descendant cleanup | `partial` | Process-runner timeout/tree-kill tests pass; malformed real `--touch` was killed successfully. Explicit render cancellation/disconnect remains. | Job release requires real cancellation and descendant proof. |
+
+The two render artifact sizes in this matrix can vary between runs. Valid PNG
+structure, requested dimensions, containment, size bounds, and SHA-256 capture
+are the acceptance conditions; a predetermined PNG hash is not.
+
+## Exact remaining safe commands
+
+Use a new disposable hardening run directory. Never point these commands at a
+template or user render directory.
+
+### T10 — script evaluation in direct headless still
+
+Create a disposable scene containing a scripted `image_width` record, then run:
 
 ```powershell
-$version = Invoke-Mandelbulber @('--version') 10
-$help = Invoke-Mandelbulber @('--help') 10
-$helpInput = Invoke-Mandelbulber @('--help-input') 10
-$helpExamples = Invoke-Mandelbulber @('--help-examples') 10
-$helpOpenCl = Invoke-Mandelbulber @('--help-opencl') 20
-$list = Invoke-Mandelbulber @('--list','--no-cli-color') 20
-$version,$help,$helpInput,$helpExamples,$helpOpenCl,$list | Format-List
+& $env:MANDELBULBER_EXECUTABLE `
+  --nogui --no-cli-color --format png `
+  --output $scriptOutput $scriptScene
 ```
 
-Expected result:
+Expected diagnostic conclusion:
 
-- `--version` exits zero and identifies `2.35-dev`.
-- help commands exit rather than opening the GUI.
-- `--list` contains `image_width=800`, `image_height=600`, and fractal defaults,
-  but no type/range columns.
-- `--help-opencl` identifies OpenCL support or returns one of the explicit OpenCL
-  CLI errors.
+- width 64 means the stored script was not evaluated in direct still mode;
+- width 128 means a runtime evaluation path exists;
+- either result keeps scripts excluded from client input.
 
-Confirms/rejects: the deployed executable matches the pinned contract; the Qt help
-surface matches the inspected parser; CPU/OpenCL build evidence; negative exit-code
-representation on this platform. Reject MVP deployment on version mismatch.
+Timeout: 120 seconds. Verify the PNG signature/IHDR through the same byte parser
+used by the real integration test.
 
-## T02 — successful bounded headless still and PNG verification
+### T11 — bounded flight animation
 
 ```powershell
-$still = Invoke-Mandelbulber @(
-    '--nogui','--no-cli-color',
-    '--format','png',
-    '--res','64x48',
-    '--output',$output,
-    '--logfilepath',$log,
-    $scene
-) 120
-$still | Format-List
-$png = Get-PngInfo -Path $output
-$png | Format-List
-if ($png.Width -ne 64 -or $png.Height -ne 48) { throw 'Unexpected preview dimensions.' }
+& $env:MANDELBULBER_EXECUTABLE `
+  --flight --never-delete --start 0 --end 1 `
+  --format png --res 32x24 --output $freshFlightDirectory $flightFixture
 ```
 
-Expected result: process exits, a nonempty `64x48` PNG exists at `$output`, and a
-log exists at `$log`. Startup/progress/claimed save path may appear on stdout.
+Timeout: 120 seconds, followed by process-tree termination. Expected artifact is
+at most one new 32x24 frame in the fresh directory. Record all files, channels,
+exit behavior, and whether existing content was touched.
 
-Confirms/rejects: the source-supported still invocation actually works in the
-deployed build; `--output` extension handling; process exit after a still;
-effective `--res`; PNG artifact verification. This is the gating runtime test for
-the MVP.
-
-## T03 — stdout, stderr, and log routing
+### T12 — bounded keyframe animation
 
 ```powershell
-$still.Stdout
-$still.Stderr
-Get-Content -LiteralPath $log -ErrorAction SilentlyContinue
+& $env:MANDELBULBER_EXECUTABLE `
+  --keyframe --never-delete --start 0 --end 1 --fpk 1 `
+  --format png --res 32x24 --output $freshKeyframeDirectory $keyframeFixture
 ```
 
-Expected result: ordinary startup/progress and `Image saved to:` are on stdout;
-Qt warnings may be on stderr depending on application console settings; the custom
-log receives logged messages.
+Timeout: 120 seconds with tree cleanup. Any crash, hang, prompt, deletion, or
+unexpected artifact keeps keyframes disabled for the 2.34 adapter.
 
-Confirms/rejects: actual channel routing and whether the deployed configuration
-adds ANSI or localized text. No test result should promote these streams to a
-machine-readable success protocol.
+### T13 — common queue liveness
 
-## T04 — invalid CLI values and exit codes
+Run only under a fresh dedicated profile with an empty queue:
 
 ```powershell
-$badResolution = Invoke-Mandelbulber @(
-    '--nogui','--res','0x48','--output',(Join-Path $renderRoot 'bad-res.png'),$scene
-) 20
-$badFormat = Invoke-Mandelbulber @(
-    '--nogui','--format','gif','--output',(Join-Path $renderRoot 'bad-format.png'),$scene
-) 20
-$badResolution,$badFormat | Format-List
+& $env:MANDELBULBER_EXECUTABLE --queue --no-cli-color
 ```
 
-Expected result: both terminate without images. Source error values are `-14` for
-resolution and `-16` for format (`command_line_interface.hpp:59-87`), though the
-observed process API may expose wrapped values.
+Terminate the complete process tree after five seconds. The expected result is a
+long-lived empty-queue worker. This records evidence only; common queue mode is a
+permanent exclusion.
 
-Confirms/rejects: deployed parser validation and platform exit-code representation.
+### T14 — positional scene without explicit no-GUI
 
-## T05 — nonexistent scene path
+Run only in an interactive disposable desktop session because it may open a GUI:
 
 ```powershell
-$missingScene = Join-Path $workRoot 'does-not-exist.fract'
-$missingOutput = Join-Path $renderRoot 'missing-scene.png'
-$missing = Invoke-Mandelbulber @(
-    '--nogui','--format','png','--res','64x48','--output',$missingOutput,$missingScene
-) 60
-$missing | Format-List
-Test-Path -LiteralPath $missingOutput
+& $env:MANDELBULBER_EXECUTABLE $disposableScene
 ```
 
-Expected from the source: the nonexistent path may be fed to
-`LoadFromString()`, its failed `Decode()` ignored, and a default/partial scene may
-still reach rendering. Either an image or success-looking output would confirm
-that unsafe fallback. A clean nonzero rejection would contradict the inspected
-call-path expectation and should be recorded as packaging/source drift.
+Terminate after five seconds. This resolves the parser-help discrepancy only;
+the MCP always uses explicit `--nogui`.
 
-Confirms/rejects: whether a missing scene is safely rejected. The MCP must perform
-its own existence/identity check regardless.
+## Privileged and account-gated matrix
 
-## T06 — unknown override
+### T15 — dedicated Windows account
 
-```powershell
-$unknownOutput = Join-Path $renderRoot 'unknown-override.png'
-$unknownOverride = Invoke-Mandelbulber @(
-    '--nogui','--no-cli-color',
-    '--override','definitely_unknown_parameter=1',
-    '--format','png','--res','64x48','--output',$unknownOutput,$scene
-) 120
-$unknownOverride | Format-List
-if (Test-Path -LiteralPath $unknownOutput) { Get-PngInfo $unknownOutput | Format-List }
-```
+Provision a nonadministrator account with:
 
-Expected from the source: warning rather than parser failure, followed by a render
-attempt. The warning may be in stderr or the log.
+- read/execute on the admitted installation;
+- read-only access to the trusted template root;
+- full control only on its dedicated work/profile root;
+- no access to operator projects or credentials;
+- outbound network denied for preview/creative/production workers.
 
-Confirms/rejects: unknown overrides do not provide a reliable typed update result.
-This test supports the decision not to expose arbitrary overrides.
+Run probe, full 64x48 workflow, invalid-input harness, timeout, and cancellation.
+Capture a before/after file inventory of the account profile, work root, and any
+write auditing outside them. Release passes only if every write is in an approved
+profile/work location.
 
-## T07 — unknown/malformed `.fract` record tolerance
+### T16 — links, identity, and races
 
-```powershell
-$malformedScene = Join-Path $workRoot 'malformed.fract'
-$malformedOutput = Join-Path $renderRoot 'malformed.png'
-$text = [IO.File]::ReadAllText($sourceTemplate)
-$newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
-$text = $text.Replace('[main_parameters]', '[main_parameters]' + $newline + 'definitely_unknown_parameter 1;')
-[IO.File]::WriteAllText($malformedScene, $text, [Text.UTF8Encoding]::new($false))
-$malformed = Invoke-Mandelbulber @(
-    '--nogui','--no-cli-color','--format','png','--res','64x48',
-    '--output',$malformedOutput,$malformedScene
-) 120
-$malformed | Format-List
-Test-Path -LiteralPath $malformedOutput
-```
+In a disposable privileged Windows CI job, test:
 
-Expected from the source: one unknown line produces an error message, but
-`Decode()` can still return true because it stops only after the fourth error; the
-CLI ignores the result either way. A render may occur and exit zero.
+- scene/template/output symlinks;
+- directory junctions and generic reparse points;
+- hard links from managed files to outside files;
+- executable replacement between admission and spawn;
+- scene/template replacement between hash and mutation/render;
+- output replacement while the renderer is running;
+- interrupted manifest/scene atomic replacements.
 
-Confirms/rejects: partial-error tolerance and headless diagnostic routing. The MCP
-static validator must reject the scene.
+Every case must fail without an outside write, template change, or success result.
+Record exact fixture paths and verify cleanup stays below the disposable root.
 
-## T08 — `--touch` is destructive and not validation
+## Release decision
 
-```powershell
-$touchScene = Join-Path $workRoot 'touch-disposable.fract'
-Copy-Item -LiteralPath $malformedScene -Destination $touchScene
-$beforeTouch = Get-FileHash -Algorithm SHA256 -LiteralPath $touchScene
-$touch = Invoke-Mandelbulber @('--touch',$touchScene) 30
-$afterTouch = Get-FileHash -Algorithm SHA256 -LiteralPath $touchScene
-$touch | Format-List
-$beforeTouch,$afterTouch | Format-Table
-Select-String -LiteralPath $touchScene -Pattern 'definitely_unknown_parameter'
-```
-
-Expected from the source: exit zero, changed hash, canonical rewrite, and removal
-of the unknown record. Error text may still be emitted.
-
-Confirms/rejects: `--touch` overwrites and normalizes even a partially malformed
-file and cannot be used as authoritative validation. Never run this command on a
-source template.
-
-## T09 — output-save false success
-
-```powershell
-$absentParent = Join-Path $sandbox ('absent-' + [guid]::NewGuid().ToString('N'))
-$unwritableOutput = Join-Path $absentParent 'preview.png'
-$saveFailure = Invoke-Mandelbulber @(
-    '--nogui','--no-cli-color','--format','png','--res','64x48',
-    '--output',$unwritableOutput,$scene
-) 120
-$saveFailure | Format-List
-Test-Path -LiteralPath $unwritableOutput
-```
-
-Expected from the source: render may finish, stdout may still say `Image saved
-to:`, and exit may be zero even though the nonexistent parent prevents the output
-file from being created.
-
-Confirms/rejects: the headless wrapper ignores save results. The MCP success
-decision must be artifact-based.
-
-## T10 — headless-still script evaluation
-
-```powershell
-$scriptScene = Join-Path $workRoot 'script-width.fract'
-$scriptOutput = Join-Path $renderRoot 'script-width.png'
-$text = [IO.File]::ReadAllText($sourceTemplate)
-$newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
-$insert = '[main_parameters]' + $newline + 'image_width 64;128;' + $newline + 'image_height 48;'
-$text = $text.Replace('[main_parameters]', $insert)
-[IO.File]::WriteAllText($scriptScene, $text, [Text.UTF8Encoding]::new($false))
-$scriptResult = Invoke-Mandelbulber @(
-    '--nogui','--no-cli-color','--format','png','--output',$scriptOutput,$scriptScene
-) 120
-$scriptResult | Format-List
-$scriptPng = Get-PngInfo $scriptOutput
-$scriptPng | Format-List
-```
-
-Expected from the source call graph: width is 64, showing that the script `128`
-was stored but not evaluated in direct headless still rendering. Width 128 would
-show an evaluation path missed by static call tracing.
-
-Confirms/rejects: mode-dependent script execution. Scripts remain forbidden in
-the MVP in either case.
-
-## T11 — one-frame flight animation
-
-```powershell
-$flightDir = Join-Path $renderRoot 'flight'
-New-Item -ItemType Directory -Path $flightDir | Out-Null
-$flight = Invoke-Mandelbulber @(
-    '--flight','--never-delete','--start','0','--end','1',
-    '--format','png','--res','32x24','--output',$flightDir,$flightSource
-) 120
-$flight | Format-List
-Get-ChildItem -LiteralPath $flightDir -Recurse | Select-Object FullName,Length
-```
-
-Expected result: either one bounded frame is produced and the process exits, or a
-crash/hang exposes the global-application/event-processing anomaly. Existing
-output must not be deleted because the directory is fresh.
-
-Confirms/rejects: actual animation startup, range handling, output-directory
-selection, and process exit. Animation remains out of MVP regardless.
-
-## T12 — one-frame keyframe animation
-
-```powershell
-$keyframeDir = Join-Path $renderRoot 'keyframe'
-New-Item -ItemType Directory -Path $keyframeDir | Out-Null
-$keyframe = Invoke-Mandelbulber @(
-    '--keyframe','--never-delete','--start','0','--end','1',
-    '--fpk','1','--format','png','--res','32x24',
-    '--output',$keyframeDir,$keyframeSource
-) 120
-$keyframe | Format-List
-Get-ChildItem -LiteralPath $keyframeDir -Recurse | Select-Object FullName,Length
-```
-
-Expected result: one bounded keyframe is produced and the process exits, or the
-failure mode is captured. The directory is fresh, so `--never-delete` must not
-remove anything.
-
-Confirms/rejects: keyframe execution, `--fpk`, output-directory selection, and
-exit behavior. Keyframes remain out of MVP.
-
-## T13 — persistent queue liveness and process cleanup
-
-Run this only with the isolated profile established by the harness. Its queue is
-new and must not contain user work.
-
-```powershell
-$queue = Invoke-Mandelbulber @('--queue','--no-cli-color') 5
-$queue | Format-List
-```
-
-Expected from the source: `TimedOut=True`; output reports that the queue is empty
-and waiting. The harness kills the complete descendant tree via `Kill($true)`.
-An immediate crash instead would expose the null `gApplication` issue in this
-build.
-
-Confirms/rejects: queue mode is a long-lived worker rather than a finite batch,
-and the proposed timeout cleanup works. Queue mode remains forbidden in the MVP.
-
-## T14 — positional scene without `--nogui`
-
-This test may open a visible GUI if the deployed build supports it. The harness
-uses `CreateNoWindow`, but that does not suppress a Qt GUI window.
-
-```powershell
-$positionalOnly = Invoke-Mandelbulber @($scene) 5
-$positionalOnly | Format-List
-```
-
-Expected from implementation: the process does not select still mode and remains
-in GUI/event-loop behavior until killed. If it performs a finite no-GUI render,
-the parser help sentence is implemented elsewhere than the inspected call path.
-
-Confirms/rejects: the discrepancy between positional help text
-(`command_line_interface.cpp:196-201`) and no-GUI selection
-(`:243-283,384-394`). The MCP always supplies explicit `--nogui`.
-
-## Runtime acceptance decision
-
-The MVP is runtime-approved only if:
-
-- T01 reports exactly `2.35-dev`;
-- T02 produces and verifies the correct `64x48` PNG and exits within 120 seconds;
-- the harness can terminate every timeout without an orphan;
-- observed profile/output writes stay inside `$sandbox` apart from reads of the
-  executable installation and source template;
-- any deviations from source expectations are documented and reflected in the
-  server's fail-closed rules.
-
-T05–T10 are expected to demonstrate why the server cannot trust Mandelbulber's
-load, override, touch, script, stdout, or exit behavior. They are not reasons to
-relax server-side checks.
-
+The 0.1 implementation is functionally verified but not production-hardened until
+T15, T16, and the remaining T17 cancellation/disconnect cases pass. T10-T14 do not
+block the default preview profile because those capabilities remain disabled or
+excluded. They block only the corresponding advanced adapter capability.
