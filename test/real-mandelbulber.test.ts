@@ -61,13 +61,49 @@ test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled
   assert.equal(cameraRender.ok, true, JSON.stringify(cameraRender.diagnostics));
   assert.equal((await service.foundation.status(workspaceId)).artifactCount, 2);
 
+  const quality = await foundation.scenePatch({
+    adapterId: "mandelbulber-2.34-windows", scenePath: camera.scene.path,
+    expectedSha256: camera.scene.sha256, expectedRevision: 2,
+    edits: [{ name: "DE_factor", value: 0.75 }, { name: "ambient_occlusion_quality", value: 3 }, { name: "ambient_occlusion_enabled", value: false }, { name: "raytraced_reflections", value: false }, { name: "reflections_max", value: 3 }],
+  });
+  assert.equal(quality.ok, true, JSON.stringify(quality.diagnostics)); assert.ok(quality.scene);
+  assert.equal((await service.render({ scenePath: quality.scene.path, expectedSha256: quality.scene.sha256, width: 64, height: 48, outputName: "quality-preview" })).ok, true);
+
+  const light = await foundation.lightManage({ action: "create", scenePath: quality.scene.path,
+    expectedSha256: quality.scene.sha256, expectedRevision: 3, lightId: 2,
+    values: { enabled: true, intensity: 0.5, position: [3, -3, 3], color: [45761, 53633, 59498] } });
+  assert.equal(light.ok, true, JSON.stringify(light.diagnostics)); assert.ok(light.scene);
+  assert.equal((await service.render({ scenePath: light.scene.path, expectedSha256: light.scene.sha256, width: 64, height: 48, outputName: "light-preview" })).ok, true);
+
+  const material = await foundation.materialManage({ action: "patch", scenePath: light.scene.path,
+    expectedSha256: light.scene.sha256, expectedRevision: 4, materialId: 1,
+    values: { surface_color: [50000, 42000, 30000], metallic: false, reflectance: 0.1, shading: 1, specular: 2, specular_width: 0.1, specular_color: [60000, 60000, 60000], surface_roughness: 0.1, luminosity: 0.1, transparency_of_surface: 0, transparency_of_interior: 1, transparency_index_of_refraction: 1.5, transparency_color: [65535, 65535, 65535], transparency_interior_color: [65535, 65535, 65535], fresnel_reflectance: false } });
+  assert.equal(material.ok, true, JSON.stringify(material.diagnostics)); assert.ok(material.scene);
+  assert.equal((await service.render({ scenePath: material.scene.path, expectedSha256: material.scene.sha256, width: 64, height: 48, outputName: "material-preview" })).ok, true);
+
+  const menger = await foundation.formulaStackSet({ scenePath: material.scene.path,
+    expectedSha256: material.scene.sha256, expectedRevision: 5, slot: 1, formula: "menger_sponge", parameters: {} });
+  assert.equal(menger.ok, true, JSON.stringify(menger.diagnostics)); assert.ok(menger.scene);
+  assert.equal((await service.render({ scenePath: menger.scene.path, expectedSha256: menger.scene.sha256, width: 64, height: 48, outputName: "menger-preview" })).ok, true);
+
+  const mandelbox = await foundation.formulaStackSet({ scenePath: menger.scene.path,
+    expectedSha256: menger.scene.sha256, expectedRevision: 6, slot: 1, formula: "mandelbox", parameters: {} });
+  assert.equal(mandelbox.ok, true, JSON.stringify(mandelbox.diagnostics)); assert.ok(mandelbox.scene);
+  assert.equal((await service.render({ scenePath: mandelbox.scene.path, expectedSha256: mandelbox.scene.sha256, width: 64, height: 48, outputName: "mandelbox-preview" })).ok, true);
+
+  const mandelbulb = await foundation.formulaStackSet({ scenePath: mandelbox.scene.path,
+    expectedSha256: mandelbox.scene.sha256, expectedRevision: 7, slot: 1, formula: "mandelbulb", parameters: { power: 2 } });
+  assert.equal(mandelbulb.ok, true, JSON.stringify(mandelbulb.diagnostics)); assert.ok(mandelbulb.scene);
+  assert.equal((await service.render({ scenePath: mandelbulb.scene.path, expectedSha256: mandelbulb.scene.sha256, width: 64, height: 48, outputName: "mandelbulb-preview" })).ok, true);
+  assert.equal((await service.foundation.status(workspaceId)).artifactCount, 8);
+
   const jobs = await JobService.create(config, service);
   try {
     const submitted = await jobs.submit({
       adapterId: "mandelbulber-2.34-windows",
-      scenePath: camera.scene.path,
-      expectedSha256: camera.scene.sha256,
-      expectedRevision: 2,
+      scenePath: mandelbulb.scene.path,
+      expectedSha256: mandelbulb.scene.sha256,
+      expectedRevision: 8,
       width: 64,
       height: 48,
       outputName: "job-preview",
@@ -85,9 +121,9 @@ test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled
 
     const slower = await foundation.scenePatch({
       adapterId: "mandelbulber-2.34-windows",
-      scenePath: camera.scene.path,
-      expectedSha256: camera.scene.sha256,
-      expectedRevision: 2,
+      scenePath: mandelbulb.scene.path,
+      expectedSha256: mandelbulb.scene.sha256,
+      expectedRevision: 8,
       edits: [{ name: "detail_level", value: 0.01 }],
     });
     assert.equal(slower.ok, true, JSON.stringify(slower.diagnostics));
@@ -96,7 +132,7 @@ test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled
       adapterId: "mandelbulber-2.34-windows",
       scenePath: slower.scene.path,
       expectedSha256: slower.scene.sha256,
-      expectedRevision: 3,
+      expectedRevision: 9,
       width: 512,
       height: 512,
       outputName: "cancelled-job",
@@ -114,7 +150,7 @@ test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled
     const cancelledJob = await jobs.cancel({ jobId: cancelling.job.jobId });
     assert.equal(cancelledJob.ok, true, JSON.stringify(cancelledJob.diagnostics));
     assert.equal(cancelledJob.job?.state, "cancelled");
-    assert.equal((await service.foundation.status(workspaceId)).artifactCount, 3);
+    assert.equal((await service.foundation.status(workspaceId)).artifactCount, 9);
     assert.equal((await service.policy.listWorkspaceOutput(workspaceId)).some((name) => name.startsWith("cancelled-job")), false);
     await new Promise((resolve) => setTimeout(resolve, 100));
     let stillAlive = true;

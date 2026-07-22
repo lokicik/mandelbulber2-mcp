@@ -171,7 +171,9 @@ export class SceneStore {
     for (const edit of manifest.edits) {
       const parsed = parseFract(replay);
       const matches = parsed.records.filter((candidate) => candidate.section === edit.section && candidate.name === edit.name);
-      if (edit.operation === "insert") {
+      if (edit.operation === "insert-section") {
+        if (edit.name !== "__section__" || parsed.sections.some((section) => section.name === edit.section) || edit.before !== "") throw new Error("VALIDATION_UNAPPROVED_DELTA");
+      } else if (edit.operation === "insert") {
         if (matches.length !== 0 || edit.before !== "") throw new Error("VALIDATION_UNAPPROVED_DELTA");
       } else if (matches.length !== 1 || matches[0]?.rawValue.trim() !== edit.before) {
         throw new Error("VALIDATION_UNAPPROVED_DELTA");

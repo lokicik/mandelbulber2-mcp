@@ -12,7 +12,7 @@ const FileIdentitySchema = z.object({
 export const ManifestEditSchema = z.object({
   revision: z.int().positive(),
   timestamp: z.iso.datetime({ offset: true }),
-  operation: z.enum(["replace", "insert", "remove"]).default("replace"),
+  operation: z.enum(["replace", "insert", "remove", "insert-section"]).default("replace"),
   section: z.string().regex(/^(?:main_parameters|fractal_[1-9])$/),
   name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(128),
   before: z.string().max(64 * 1024),

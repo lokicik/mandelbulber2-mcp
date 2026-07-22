@@ -24,8 +24,8 @@ const ParameterDescriptorSchema = z.object({
   type: z.enum(["integer", "number", "boolean", "string", "vector3", "rgb", "enum"]),
   default: z.union([z.number().finite(), z.boolean(), z.string().max(128), z.tuple([z.number().finite(), z.number().finite(), z.number().finite()])]),
   upstreamBounds: BoundsSchema.nullable(), mcpBounds: BoundsSchema.nullable(),
-  enumValues: z.array(z.string().min(1).max(64)).max(64).nullable(),
-  serialization: z.enum(["decimal-invariant", "boolean-literal", "plain-string", "vector3-locale", "rgb-decimal", "enum-name", "integer-code"]),
+  enumValues: z.array(z.string().min(1).max(64)).max(64).nullable(), enumCodes: z.record(z.string(), z.int()).nullable().optional(),
+  serialization: z.enum(["decimal-invariant", "boolean-literal", "plain-string", "vector3-locale", "rgb-hex16", "enum-name", "integer-code"]),
   formulaApplicability: z.union([z.literal("all"), z.array(z.enum(["mandelbulb", "mandelbox", "menger_sponge"])).min(1)]),
   riskTier: z.enum(["preview", "creative"]),
   mutability: z.enum(["existing-unique-unscripted", "semantic-camera-only", "semantic-light", "semantic-material", "semantic-formula"]),
@@ -35,6 +35,7 @@ const ParameterDescriptorSchema = z.object({
   const bounds = descriptor.mcpBounds;
   if (bounds !== null && bounds.minimum > bounds.maximum) context.addIssue({ code: "custom", path: ["mcpBounds"], message: "minimum exceeds maximum" });
   if (descriptor.type === "enum" && descriptor.enumValues === null) context.addIssue({ code: "custom", path: ["enumValues"], message: "enum descriptors require values" });
+  if (descriptor.serialization === "integer-code" && descriptor.enumCodes == null) context.addIssue({ code: "custom", path: ["enumCodes"], message: "integer-code descriptors require a reviewed mapping" });
 });
 const CatalogSchema = z.object({
   catalogVersion: z.literal(CATALOG_VERSION), adapterId: z.literal(ADAPTER_ID), sourceTag: z.literal("2.34"),

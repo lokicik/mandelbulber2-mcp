@@ -239,71 +239,50 @@ export function applyApprovedValueEdits(
 }
 
 export interface ApprovedRecordChange {
-  readonly operation: "replace" | "insert" | "remove";
+  readonly operation: "replace" | "insert" | "remove" | "insert-section";
   readonly section: string;
   readonly name: string;
   readonly after?: string;
 }
-
 export interface AppliedRecordChange {
-  readonly operation: "replace" | "insert" | "remove";
+  readonly operation: ApprovedRecordChange["operation"];
   readonly section: string;
   readonly name: string;
   readonly before: string;
   readonly after: string;
 }
-
 function safeSerializedValue(key: string, value: string | undefined): string {
-  if (value === undefined || value.length === 0 || value.length > 64 * 1024 || /[;\r\n]/.test(value)) {
-    throw new FractError("PATCH_INVALID_VALUE", `${key} has an unsafe serialized value.`);
-  }
+  if (value === undefined || value.length === 0 || value.length > 64 * 1024 || /[;\r\n]/.test(value)) throw new FractError("PATCH_INVALID_VALUE", `${key} has an unsafe serialized value.`);
   return value;
 }
-
-export function applyApprovedRecordChanges(
-  parsed: ParsedFract, changes: readonly ApprovedRecordChange[],
-): { bytes: Buffer; edits: AppliedRecordChange[] } {
+export function applyApprovedRecordChanges(parsed: ParsedFract, changes: readonly ApprovedRecordChange[]): { bytes: Buffer; edits: AppliedRecordChange[] } {
   const replacements: Array<{ start: number; end: number; bytes: Buffer }> = [];
-  const insertions = new Map<number, string[]>();
-  const edits: AppliedRecordChange[] = [];
-  const keys = new Set<string>();
+  const insertions = new Map<number, string[]>(); const newSections = new Map<string, string[]>();
+  const edits: AppliedRecordChange[] = []; const keys = new Set<string>();
   const newline = parsed.newline === "crlf" ? "\r\n" : parsed.newline === "lf" ? "\n" : undefined;
   for (const change of changes) {
     if (!NAME_PATTERN.test(change.name) || !SECTION_PATTERN.test(`[${change.section}]`)) throw new FractError("PATCH_UNSUPPORTED_PARAMETER", "The record name or section is not admissible.");
-    const key = `${change.section}.${change.name}`;
-    if (keys.has(key)) throw new FractError("SCENE_DUPLICATE_RECORD", `${key} was changed more than once.`);
-    keys.add(key);
+    const key = `${change.section}.${change.name}`; if (keys.has(key)) throw new FractError("SCENE_DUPLICATE_RECORD", `${key} was changed more than once.`); keys.add(key);
     const matches = parsed.records.filter((record) => record.section === change.section && record.name === change.name);
+    if (change.operation === "insert-section") {
+      if (change.name !== "__section__" || parsed.sections.some((section) => section.name === change.section) || newSections.has(change.section) || newline === undefined) throw new FractError("SCENE_DUPLICATE_RECORD", `${change.section} cannot be inserted.`);
+      newSections.set(change.section, []); edits.push({ ...change, before: "", after: `[${change.section}]` }); continue;
+    }
     if (change.operation === "insert") {
-      const after = safeSerializedValue(key, change.after);
-      if (matches.length !== 0) throw new FractError("SCENE_DUPLICATE_RECORD", `${key} already exists.`);
-      const sections = parsed.sections.filter((section) => section.name === change.section);
-      if (sections.length !== 1 || newline === undefined) throw new FractError("SCENE_MALFORMED_RECORD", `${change.section} must exist exactly once with a newline style.`);
-      const section = sections[0] as FractSection;
-      const lines = insertions.get(section.end) ?? [];
-      lines.push(`${change.name} ${after};${newline}`);
-      insertions.set(section.end, lines);
-      edits.push({ ...change, before: "", after });
-      continue;
+      const after = safeSerializedValue(key, change.after); if (matches.length !== 0) throw new FractError("SCENE_DUPLICATE_RECORD", `${key} already exists.`);
+      const sections = parsed.sections.filter((section) => section.name === change.section); if (newline === undefined) throw new FractError("SCENE_MALFORMED_RECORD", `${change.section} requires a newline style.`);
+      if (sections.length === 0 && newSections.has(change.section)) newSections.get(change.section)?.push(`${change.name} ${after};${newline}`);
+      else { if (sections.length !== 1) throw new FractError("SCENE_MALFORMED_RECORD", `${change.section} must exist exactly once.`); const section = sections[0] as FractSection; const lines = insertions.get(section.end) ?? []; lines.push(`${change.name} ${after};${newline}`); insertions.set(section.end, lines); }
+      edits.push({ ...change, before: "", after }); continue;
     }
     if (matches.length !== 1) throw new FractError("SCENE_DUPLICATE_RECORD", `${key} must exist exactly once.`);
-    const record = matches[0] as FractRecord;
-    if (record.scriptPresent) throw new FractError("VALIDATION_UNSAFE_CONTENT", `${key} is scripted.`);
-    const before = record.rawValue.trim();
-    if (change.operation === "remove") {
-      replacements.push({ start: record.lineStart, end: record.lineEnd, bytes: Buffer.alloc(0) });
-      edits.push({ ...change, before, after: "" });
-    } else {
-      const after = safeSerializedValue(key, change.after);
-      const leading = record.rawValue.match(/^\s*/)?.[0] ?? "";
-      const trailing = record.rawValue.match(/\s*$/)?.[0] ?? "";
-      replacements.push({ start: record.valueStart, end: record.valueEnd, bytes: Buffer.from(`${leading}${after}${trailing}`, "utf8") });
-      edits.push({ ...change, before, after });
-    }
+    const record = matches[0] as FractRecord; if (record.scriptPresent) throw new FractError("VALIDATION_UNSAFE_CONTENT", `${key} is scripted.`); const before = record.rawValue.trim();
+    if (change.operation === "remove") { replacements.push({ start: record.lineStart, end: record.lineEnd, bytes: Buffer.alloc(0) }); edits.push({ ...change, before, after: "" }); }
+    else { const after = safeSerializedValue(key, change.after); const leading = record.rawValue.match(/^\s*/)?.[0] ?? ""; const trailing = record.rawValue.match(/\s*$/)?.[0] ?? ""; replacements.push({ start: record.valueStart, end: record.valueEnd, bytes: Buffer.from(`${leading}${after}${trailing}`, "utf8") }); edits.push({ ...change, before, after }); }
   }
-  for (const [position, lines] of insertions) replacements.push({ start: position, end: position, bytes: Buffer.from(lines.join(""), "utf8") });
-  replacements.sort((left, right) => right.start - left.start || right.end - left.end);
-  let result = Buffer.from(parsed.bytes);
+  if (newSections.size > 0) { const lines = insertions.get(parsed.bytes.length) ?? []; for (const [section, records] of newSections) lines.push(`[${section}]${newline}${records.join("")}`); insertions.set(parsed.bytes.length, lines); }
+  for (const [position, lines] of insertions) { const prefix = position === parsed.bytes.length && parsed.bytes.length > 0 && parsed.bytes.at(-1) !== 0x0a ? newline ?? "" : ""; replacements.push({ start: position, end: position, bytes: Buffer.from(`${prefix}${lines.join("")}`, "utf8") }); }
+  replacements.sort((left, right) => right.start - left.start || right.end - left.end); let result = Buffer.from(parsed.bytes);
   for (const replacement of replacements) result = Buffer.concat([result.subarray(0, replacement.start), replacement.bytes, result.subarray(replacement.end)]);
   return { bytes: result, edits };
 }

@@ -31,7 +31,11 @@ import { SceneStore } from "./scene-store.js";
 import { SceneControlStore } from "./scene-control.js";
 import { CameraControlStore } from "./camera-control.js";
 import { CameraSetOutputSchema, type CameraSetInput } from "./camera-contracts.js";
-import { JobStore } from "./job-store.js";
+import { SemanticControlStore } from "./semantic-control.js";
+import {
+  FormulaStackSetOutputSchema, LightManageOutputSchema, MaterialManageOutputSchema,
+  type FormulaStackSetInput, type LightManageInput, type MaterialManageInput,
+} from "./semantic-contracts.js";import { JobStore } from "./job-store.js";
 import {
   SceneGetOutputSchema, ScenePatchOutputSchema,
   type SceneGetInput, type ScenePatchInput,
@@ -42,6 +46,9 @@ type SceneSchemaOutput = z.infer<typeof SceneSchemaOutputSchema>;
 type SceneGetOutput = z.infer<typeof SceneGetOutputSchema>;
 type ScenePatchOutput = z.infer<typeof ScenePatchOutputSchema>;
 type CameraSetOutput = z.infer<typeof CameraSetOutputSchema>;
+type LightManageOutput = z.infer<typeof LightManageOutputSchema>;
+type MaterialManageOutput = z.infer<typeof MaterialManageOutputSchema>;
+type FormulaStackSetOutput = z.infer<typeof FormulaStackSetOutputSchema>;
 type WorkspaceListOutput = z.infer<typeof WorkspaceListOutputSchema>;
 type WorkspaceStatusOutput = z.infer<typeof WorkspaceStatusOutputSchema>;
 type WorkspaceDiffOutput = z.infer<typeof WorkspaceDiffOutputSchema>;
@@ -88,6 +95,7 @@ export class FoundationService {
   readonly store: FoundationStore;
   readonly control: SceneControlStore;
   readonly camera: CameraControlStore;
+  readonly semantic: SemanticControlStore;
   private readonly deletionTokens = new Map<string, { readonly hash: Buffer; readonly expiresAtMs: number }>();
 
   private constructor(
@@ -100,6 +108,7 @@ export class FoundationService {
     this.store = new FoundationStore(policy, scenes);
     this.control = new SceneControlStore(scenes);
     this.camera = new CameraControlStore(scenes);
+    this.semantic = new SemanticControlStore(scenes);
   }
 
   static async create(config: ServerConfig): Promise<FoundationService> {
@@ -217,6 +226,48 @@ export class FoundationService {
     }, CameraSetOutputSchema);
   }
 
+  async lightManage(input: LightManageInput): Promise<LightManageOutput> {
+    return this.execute("light_manage", async (operationId) => {
+      this.requireProfile("creative"); const result = await this.semantic.light(input);
+      const mutation = result.mutation === undefined ? undefined : {
+        previousSha256: result.mutation.previousSha256, newSha256: result.mutation.scene.sha256,
+        previousRevision: result.mutation.previousRevision, revision: result.mutation.revision,
+        changes: result.mutation.edits, unrelatedBytesPreserved: true as const,
+      };
+      return LightManageOutputSchema.parse({ ok: true, operationId, mandelbulberVersion: null, diagnostics: [],
+        scene: { path: result.scene.logicalPath, sha256: result.scene.sha256, sizeBytes: result.scene.bytes.length },
+        lightResult: { adapterId: ADAPTER_ID, catalogVersion: CATALOG_VERSION, action: result.action,
+          revision: result.revision, lights: result.lights, ...(mutation === undefined ? {} : { mutation }) } });
+    }, LightManageOutputSchema);
+  }
+
+  async materialManage(input: MaterialManageInput): Promise<MaterialManageOutput> {
+    return this.execute("material_manage", async (operationId) => {
+      this.requireProfile("creative"); const result = await this.semantic.material(input);
+      const mutation = result.mutation === undefined ? undefined : {
+        previousSha256: result.mutation.previousSha256, newSha256: result.mutation.scene.sha256,
+        previousRevision: result.mutation.previousRevision, revision: result.mutation.revision,
+        changes: result.mutation.edits, unrelatedBytesPreserved: true as const,
+      };
+      return MaterialManageOutputSchema.parse({ ok: true, operationId, mandelbulberVersion: null, diagnostics: [],
+        scene: { path: result.scene.logicalPath, sha256: result.scene.sha256, sizeBytes: result.scene.bytes.length },
+        materialResult: { adapterId: ADAPTER_ID, catalogVersion: CATALOG_VERSION, action: result.action,
+          revision: result.revision, materials: result.materials, ...(mutation === undefined ? {} : { mutation }) } });
+    }, MaterialManageOutputSchema);
+  }
+
+  async formulaStackSet(input: FormulaStackSetInput): Promise<FormulaStackSetOutput> {
+    return this.execute("formula_stack_set", async (operationId) => {
+      this.requireProfile("creative"); const result = await this.semantic.formula(input);
+      return FormulaStackSetOutputSchema.parse({ ok: true, operationId, mandelbulberVersion: null, diagnostics: [],
+        scene: { path: result.scene.logicalPath, sha256: result.scene.sha256, sizeBytes: result.scene.bytes.length },
+        formulaResult: { adapterId: ADAPTER_ID, catalogVersion: CATALOG_VERSION, slot: result.slot,
+          formula: result.formula, formulaId: result.formulaId, parameters: result.parameters, revision: result.revision,
+          mutation: { previousSha256: result.mutation.previousSha256, newSha256: result.mutation.scene.sha256,
+            previousRevision: result.mutation.previousRevision, revision: result.mutation.revision,
+            changes: result.mutation.edits, unrelatedBytesPreserved: true } } });
+    }, FormulaStackSetOutputSchema);
+  }
   async workspaceList(input: WorkspaceListInput): Promise<WorkspaceListOutput> {
     return this.execute("workspace_list", async (operationId) => {
       const result = await this.store.listWorkspaces(input);

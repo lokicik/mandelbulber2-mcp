@@ -1,0 +1,27 @@
+# Mandelbulber settings file
+# version 2.26
+# only modified parameters
+[main_parameters]
+ambient_occlusion_enabled true;
+camera -2,13099957597042 -2,65981125399026 0,789064324930775;
+camera_distance_to_target 3,21828805928671;
+camera_rotation -31,5166776136377 -14,1925532903359 0;
+camera_top 0,1281677670855954 0,2090141986028645 0,9694772242103962;
+detail_level 2;
+DE_factor 1;
+ambient_occlusion_quality 4;
+reflections_max 5;
+flight_last_to_render 0;
+fov 53,130102354156;
+keyframe_last_to_render 0;
+light1_is_defined true;
+mat1_is_defined true;
+mat1_specular 4;
+mat1_specular_width 0,063;
+mat1_surface_color_gradient 0 fd6029 999 698403 1999 fff59b 2999 f5bd22 3999 0b5e87 5000 c68876 5999 a51c64 7000 3b9fee 7999 d4ffd4 9000 aba53c;
+raytraced_reflections true;
+target -0,5 0 0;
+[fractal_1]
+alpha_angle_offset 90;
+beta_angle_offset 90;
+power 2;

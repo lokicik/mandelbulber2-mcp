@@ -17,7 +17,11 @@ import {
   WorkspaceUpgradeInputSchema,
   WorkspaceUpgradeOutputSchema,
 } from "./foundation-contracts.js";
-import type { FoundationService } from "./foundation-service.js";
+import {
+  FormulaStackSetInputSchema, FormulaStackSetOutputSchema,
+  LightManageInputSchema, LightManageOutputSchema,
+  MaterialManageInputSchema, MaterialManageOutputSchema,
+} from "./semantic-contracts.js";import type { FoundationService } from "./foundation-service.js";
 import { CameraSetInputSchema, CameraSetOutputSchema } from "./camera-contracts.js";
 import {
   SceneGetInputSchema, SceneGetOutputSchema,
@@ -75,6 +79,26 @@ export function registerFoundationTools(server: McpServer, service: FoundationSe
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async (input) => response(await service.cameraSet(input)));
 
+  server.registerTool("light_manage", {
+    title: "Manage reviewed lights",
+    description: "List lights 1-5; create/remove lights 2-5; or patch reviewed typed fields under scene hash and revision preconditions.",
+    inputSchema: LightManageInputSchema, outputSchema: LightManageOutputSchema,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (input) => response(await service.lightManage(input)));
+
+  server.registerTool("material_manage", {
+    title: "Manage reviewed materials",
+    description: "List existing materials 1-64 or patch reviewed typed properties without accepting texture paths or dynamic suffixes.",
+    inputSchema: MaterialManageInputSchema, outputSchema: MaterialManageOutputSchema,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (input) => response(await service.materialManage(input)));
+
+  server.registerTool("formula_stack_set", {
+    title: "Set a curated formula stack slot",
+    description: "Select Mandelbulb, Mandelbox, or Menger Sponge in slots 1-9 and edit only reviewed applicable parameters.",
+    inputSchema: FormulaStackSetInputSchema, outputSchema: FormulaStackSetOutputSchema,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (input) => response(await service.formulaStackSet(input)));
   server.registerTool("workspace_list", {
     title: "List managed workspaces",
     description: "List bounded logical workspace summaries, including legacy manifest versions and lifecycle state.",

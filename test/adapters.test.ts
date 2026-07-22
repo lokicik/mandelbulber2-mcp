@@ -28,10 +28,11 @@ test("catalog v2 is reviewed, source anchored, and preserves upstream versus MCP
   ]);
   assert.equal(descriptorCatalog({ adapterId: ADAPTER_ID, category: "camera" }).length, 7);
   assert.equal(descriptorCatalog({ adapterId: ADAPTER_ID, category: "light" }).length, 25);
-  assert.equal(descriptorCatalog({ adapterId: ADAPTER_ID, category: "material" }).length, 15);
+  assert.equal(descriptorCatalog({ adapterId: ADAPTER_ID, category: "material" }).length, 16);
   assert.deepEqual(descriptorCatalog({ adapterId: ADAPTER_ID, formula: "mandelbox", category: "formula-parameter" }), []);
   assert.equal(descriptorCatalog({ adapterId: ADAPTER_ID, formula: "mandelbulb", category: "formula-parameter" })[0]?.canonicalName, "power");
   for (const descriptor of descriptors) {
+    assert.ok(descriptor.realRenderEvidenceIds.length > 0);
     assert.ok(descriptor.sourceAnchors[0]?.path.startsWith("mandelbulber2/"));
     if (descriptor.mcpBounds !== null && descriptor.upstreamBounds !== null) {
       assert.ok(descriptor.mcpBounds.minimum >= descriptor.upstreamBounds.minimum);
