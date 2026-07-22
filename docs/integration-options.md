@@ -6,6 +6,8 @@
 
 # Integration options
 
+Current implementation note (2026-07-22): the recommended targeted byte-preserving edit plus exact CLI approach is implemented. The long-term upstream structured interface remains proposed; direct library linking, GUI automation, raw scripting, and a complete serializer remain rejected.
+
 ## Scoring method
 
 Scores are from 1 to 5. For **complexity** and **scene-corruption risk**, 1 is
@@ -187,4 +189,3 @@ Keep the MCP standalone but replace its source-derived assumptions with a
 versioned upstream validation/schema/render JSON interface. Continue treating the
 renderer as a child process so timeouts, crashes, resource limits, and process-tree
 cleanup remain enforceable.
-

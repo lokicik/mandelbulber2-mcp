@@ -138,4 +138,3 @@ stdout line are therefore not proof that a usable file was produced.
 populate per-user directories before `--logfilepath` is processed. A standalone
 server must run it with an isolated home/profile and controlled working directory;
 otherwise a nominally read-only probe has host-side effects.
-

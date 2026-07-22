@@ -1,31 +1,20 @@
-# Mandelbulber MCP operator guide
+# Operator guide
 
-Status: **0.4 local Windows deployment; production hardening incomplete**
+Last reconciled: **2026-07-22**
+Supported runtime: **exact Mandelbulber 2.34 on Windows x64**
 
-## Requirements
-
-- Node.js `24.12.x`;
-- exact Mandelbulber CLI `2.34`;
-- an administrator-reviewed lowercase executable SHA-256;
-- a read-only trusted template root;
-- a separate private work root;
-- a dedicated restricted Windows account before production use.
-
-Template, work, and executable roots must exist, be disjoint where required, and not be symbolic links or junctions.
-
-## Install and verify
+## Install
 
 ```powershell
 nvm use 24.12.0
 npm ci
 npm run check
 npm run build
-npm audit --omit=dev
 ```
 
-The normal suite skips the installed-binary test and a privilege-dependent symlink case. A skip is not production evidence.
+The server uses MCP stdio only. Never redirect application diagnostics to stdout.
 
-## Configuration
+## Required configuration
 
 ```powershell
 $env:MANDELBULBER_EXECUTABLE = 'C:\Program Files\Mandelbulber2\mandelbulber2.exe'
@@ -36,106 +25,142 @@ $env:MANDELBULBER_WORK_ROOT = 'C:\mandelbulber-mcp\work'
 $env:MANDELBULBER_CAPABILITY_PROFILE = 'preview'
 ```
 
-The profile value must be `preview`, `creative`, `production`, `advanced`, or `restricted`. It is an administrator ceiling:
+Template/work roots must exist, be absolute, canonical, disjoint directories. Templates are administrator-managed inputs; work is private mutable state. The executable path must be below its root and match the exact hash/version.
 
-- `preview`: stable tools, discovery/workspaces/resources, three reviewed scalar edits, synchronous PNG preview;
-- `creative`: adds semantic camera mutation;
-- `production`: adds persistent finite CPU PNG jobs, currently under the same render limits as preview;
-- `advanced` and `restricted`: reserved ceilings; unimplemented modules do not become available merely because the ceiling is higher.
-
-Clients cannot provide or override any of these environment variables.
-
-## Start
+Start after building:
 
 ```powershell
 node .\dist\src\index.js
 ```
 
-The server uses stdout exclusively for MCP stdio. Supervisor messages belong on stderr or in host logs. Do not wrap the command in a script that accepts client-controlled flags.
+## Profiles
 
-## Validate the installed 2.34 adapter
+| Profile | Current effect |
+| --- | --- |
+| `preview` | stable workflow, schema/workspaces/resources, synchronous/queued preview stills |
+| `creative` | preview plus reviewed camera/quality/light/material/formula controls |
+| `production` | creative plus administrator-bounded larger still jobs, only when explicitly enabled |
+| `advanced` | no additional tools yet |
+| `restricted` | no netrender/code-bearing tools; blocked upstream |
 
-Use disposable test roots:
+The client cannot raise the configured ceiling.
 
-```powershell
-$env:MANDELBULBER_RUN_REAL_TEST = '1'
-$env:MANDELBULBER_TEMPLATE_ROOT = (Resolve-Path '.runtime-tests\real\templates').Path
-$env:MANDELBULBER_WORK_ROOT = (Resolve-Path '.runtime-tests\real\work').Path
+## Production configuration
 
-npm run build
-node --test dist/test/real-mandelbulber.test.js dist/test/real-disconnect.test.js
-```
-
-The two gated tests must pass probe, clone, safe patch, static validation, synchronous 64x48 render, semantic camera mutation/render, persistent finite-job render, explicit cancellation, and stdio-disconnect cleanup. Review the work root afterward; the tests intentionally retain managed evidence.
-
-Run the direct CLI behavior harness separately:
+Production is fail-closed and is not qualified for 1.0 until the deployment/signing gates pass.
 
 ```powershell
-$env:MANDELBULBER_SOURCE_TEMPLATE = (
-  Resolve-Path '..\mandelbulber2\mandelbulber2\deploy\share\mandelbulber2\toolbar\mandelbulb_power_2.fract'
-).Path
-$env:MANDELBULBER_HARDENING_ROOT = Join-Path (Resolve-Path '.').Path '.runtime-tests\hardening'
-npm run test:runtime-hardening
+$env:MANDELBULBER_CAPABILITY_PROFILE = 'production'
+$env:MANDELBULBER_PRODUCTION_ENABLED = 'true'
+$env:MANDELBULBER_DEDICATED_ACCOUNT_CONFIRMED = 'true'
+$env:MANDELBULBER_SUPERVISOR = 'C:\mandelbulber-mcp\native\win32-x64\mandelbulber-supervisor.exe'
+$env:MANDELBULBER_SUPERVISOR_SHA256 = '<reviewed helper sha256>'
 ```
 
-See [unresolved-tests.md](unresolved-tests.md) for exact pass/blocked evidence.
+Do not set `MANDELBULBER_DEDICATED_ACCOUNT_CONFIRMED` until `npm run check:windows-production` passes under the actual service identity and write auditing is archived.
 
-## Operating workflows
+Optional limits may only lower or stay within compiled ceilings:
 
-Preview:
+```powershell
+$env:MANDELBULBER_PRODUCTION_MAX_DIMENSION = '2048'
+$env:MANDELBULBER_PRODUCTION_MAX_PIXELS = '4194304'
+$env:MANDELBULBER_PRODUCTION_TIMEOUT_MS = '600000'
+$env:MANDELBULBER_PRODUCTION_MAX_PNG_BYTES = '268435456'
+$env:MANDELBULBER_PRODUCTION_MEMORY_BYTES = '4294967296'
+$env:MANDELBULBER_PRODUCTION_PROCESS_LIMIT = '4'
+$env:MANDELBULBER_RENDER_CONCURRENCY = '1'
+$env:MANDELBULBER_WORK_ROOT_QUOTA_BYTES = '10737418240'
+$env:MANDELBULBER_JOB_RETENTION_DAYS = '30'
+```
+
+Invalid settings prevent startup. Clients cannot override them.
+
+## Restricted Windows account and ACL setup
+
+Create a dedicated standard user through normal Windows administration policy. Do not add it to Administrators. Give it:
+
+- read/execute only on the Mandelbulber install and signed helper;
+- read only on reviewed templates;
+- modify/full-control only on its private work/profile/temp roots;
+- no access to source repositories, operator credentials, or unrelated user profiles;
+- outbound network denied by policy.
+
+Use `icacls` or enterprise ACL tooling to remove inherited write rights and grant the service SID explicitly. Verify the effective identity—not only the operator account—with:
+
+```powershell
+whoami /user
+whoami /groups
+npm run check:windows-production
+```
+
+The checker emits `windows-production-check.json` below the work root. Every check must be true. It performs disposable create/delete probes in install/template/work roots; schedule it only during deployment/verification.
+
+Mandelbulber 2.34 can resolve writes to the real Windows profile despite `HOME`/`USERPROFILE` overrides. Always run it under the dedicated identity and inventory writes with Process Monitor or equivalent auditing.
+
+## Normal workflow
 
 ```text
-probe -> template_list/inspect -> clone -> scene_get/patch
-      -> validate -> render_preview -> read artifact resource
+mandelbulber_probe
+  -> template_list / fract_inspect
+  -> fract_clone
+  -> scene_get / scene_patch / camera_set / light_manage / material_manage / formula_stack_set
+  -> fract_validate (static subset)
+  -> fract_render_preview or render_submit
+  -> render_status / resource read
 ```
 
-Creative camera:
+Every mutation uses the current scene SHA-256 and revision. On stale results, call `workspace_status`/`scene_get`, review, and retry; never blindly replay against a changed scene.
 
-```text
-workspace_status -> camera_set(hash, revision) -> validate -> render_preview
-```
+## Jobs
 
-Finite job:
+`render_submit` accepts `renderClass: preview|production` and an optional safe `idempotencyKey`. The same key/request returns the existing job; a changed request returns `JOB_IDEMPOTENCY_CONFLICT`.
 
-```text
-workspace_status -> render_submit(hash, revision) -> render_status
-      -> artifact resource
-```
+Use `render_cancel` for queued/running jobs. Timeout/cancel/shutdown terminates the native Job Object and its renderer descendants. Restart reconciliation fails interrupted work, completes exact prepared transactions, removes unadmitted staged output, or quarantines contradictory workspaces.
 
-Always pass the latest returned hash and manifest revision. A stale precondition is a concurrency conflict, not permission to overwrite.
+A quarantined workspace is read-only and cannot be cleared by an MCP client. Preserve its manifest/job/transaction/audit files for administrator investigation.
 
 ## Workspace lifecycle
 
-- New clones use strict manifest v2 and exact adapter/catalog metadata.
-- Existing manifest v1 remains readable. `workspace_upgrade` clones/replays into v2 without mutating the source.
-- Archive before deletion. `workspace_archive` makes the workspace immutable and issues a five-minute token.
-- `workspace_delete` rechecks the archived tree and token. Templates are never writable or deletable.
-- Back up the entire work root as application data. Do not edit manifests, job records, or `audit.jsonl` manually.
-- Audit storage stops at 64 MiB; job records stop at 64 MiB; workspace creation stops when the 1 GiB workspace quota is exhausted. Plan external backup/rotation before those limits.
+- New clones use manifest v2/catalog v2.
+- Legacy workspaces are readable and only upgraded by `workspace_upgrade`, which clones.
+- Archive makes a workspace immutable and returns a five-minute deletion token.
+- Delete requires the current token and fresh link/identity scan.
+- Templates can never be archived, overwritten, or deleted through MCP.
 
-## Job recovery and shutdown
+Back up workspaces only while the server is stopped or with a filesystem-consistent snapshot. Preserve manifests, jobs, transactions, audit, scenes, outputs, and profiles together.
 
-Normal timeout, cancellation, SIGINT/SIGTERM, MCP close, and stdio disconnect request termination of active owned work. The server waits for known active jobs during explicit shutdown.
+## Verification
 
-After an unclean server crash, any persisted `running` job is marked `failed` with `JOB_INTERRUPTED`. The server does not kill the recorded PID after restart because Windows may have reused it. Run under a supervisor and dedicated account; production crash-orphan containment remains blocked until Windows Job Objects or an equivalent verified ownership primitive is integrated.
+```powershell
+npm ci
+npm run check
+npm audit --omit=dev
+npm run test:runtime-hardening
+npm run test:real-crash-containment
+npm run check:windows-production
+```
 
-## Windows isolation requirement
+The real-render commands and exact expected results are in [unresolved-tests.md](unresolved-tests.md).
 
-Mandelbulber 2.34 was observed resolving default log/data locations below the real Windows profile even when `HOME`, `USERPROFILE`, `APPDATA`, and related variables were redirected. Environment-only isolation is insufficient.
+## Troubleshooting
 
-Production deployment must use a dedicated nonadministrator account with:
+| Diagnostic | Meaning/action |
+| --- | --- |
+| `EXECUTABLE_UNAVAILABLE` | configured file/root/hash is missing or inadmissible |
+| `EXECUTABLE_IDENTITY_CHANGED` | executable hash/identity changed; stop and review |
+| `EXECUTABLE_VERSION_MISMATCH` | CLI did not report exact 2.34 |
+| `SUPERVISOR_UNAVAILABLE` / `SUPERVISOR_IDENTITY_CHANGED` | helper missing or hash mismatch |
+| `SUPERVISOR_HOST_UNSAFE` | elevated/non-NTFS/reparse work-root condition failed |
+| `POLICY_UNSUPPORTED_CAPABILITY` | selected render/control exceeds administrator profile/configuration |
+| `POLICY_QUOTA_EXCEEDED` | dimension/storage/process policy rejected the request |
+| `WORKSPACE_STALE_REVISION` / `PATCH_STALE_HASH` | refresh state before retrying |
+| `WORKSPACE_QUARANTINED` | administrator investigation required |
+| `JOB_INTERRUPTED` | startup recovered a running record; no artifact was trusted |
+| `JOB_TRANSACTION_FAILED` | artifact/job evidence conflicted; workspace may quarantine |
+| artifact diagnostics | exit/stdout cannot override failed PNG/containment verification |
 
-- read/execute only on the admitted installation;
-- read-only access to approved templates;
-- full control only on its private profile and MCP work root;
-- no access to operator projects, browsers, credentials, or unrelated profiles;
-- outbound network denied for preview/creative/production;
-- process, filesystem, memory, and disk limits applied by the supervisor/OS.
+Requested Mandelbulber log files may be absent. Treat bounded stdout/stderr and audit operation IDs as diagnostics, not success evidence.
 
-Complete the dedicated-account write inventory and privileged reparse-point matrix before claiming production readiness.
+## Prohibited operation
 
-## Upgrade policy
-
-Never relax the exact-version check. A newer Mandelbulber build requires a new immutable adapter entry with exact source anchors, reviewed executable admission, fixtures, protocol tests, and real-binary acceptance. Windows and Linux are separate adapters.
-
-See [compatibility.md](compatibility.md), [tool-reference.md](tool-reference.md), [security-model.md](security-model.md), and the authoritative [implementation-plan.md](implementation-plan.md).
+Never expose or add client fields for host paths, raw argv, overrides, executable selection, environment, network endpoints, scripts, custom formula source, common queue, or GUI control. Future assets/animations/voxel/GPU/version/platform support must use the separate reviewed modules in the master plan.

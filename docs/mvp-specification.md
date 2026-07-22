@@ -3,6 +3,8 @@
 > document describe the inspected 2.35-dev checkout. The supported runtime is the
 > exact 2.34 adapter. The authoritative product status and any overriding version or
 > runtime decisions are in [implementation-plan.md](implementation-plan.md).
+>
+> The six-tool MVP described here is implemented and preserved for compatibility; the current 23-tool 2.34 surface is documented in [tool-reference.md](tool-reference.md).
 
 # Standalone Mandelbulber MCP MVP specification
 
@@ -423,4 +425,3 @@ Given a configured `2.35-dev` executable and the checked-in toolbar template:
   automation.
 - No Mandelbulber source modification or internal-library linking.
 - No claim of authoritative validation until upstream exposes one.
-

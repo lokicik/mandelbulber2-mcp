@@ -6,6 +6,8 @@
 
 # Mandelbulber `.fract` format
 
+Current implementation note (2026-07-22): the MCP implements only conservative lexical inspection/static-subset validation and reviewed byte-span/record edits. It does not reproduce Mandelbulber's tolerant full serializer.
+
 This description applies to the pinned Mandelbulber `2.35-dev` source at commit
 `2a0026ea53c54bfaa5325329802d1ca90d61f24c`. The authoritative implementation is
 `cSettings` in `mandelbulber2/mandelbulber2/src/settings.hpp:52-120` and
@@ -275,4 +277,3 @@ source.
 The MVP can provide only `validationStrength: "static-subset"`, followed by a
 bounded low-resolution render probe whose artifact is independently verified. It
 must not call either result “full Mandelbulber validation.”
-

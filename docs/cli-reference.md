@@ -6,6 +6,8 @@
 
 # Verified Mandelbulber command-line reference
 
+Current runtime note (2026-07-22): exact 2.34 support uses only the fixed still-render argv documented in [tool-reference.md](tool-reference.md). The wider 2.35-dev syntax below is historical evidence, not an exposed MCP surface.
+
 This reference applies only to the pinned `2.35-dev` source at commit
 `2a0026ea53c54bfaa5325329802d1ca90d61f24c`. Syntax is taken from
 `cCommandLineInterface::cCommandLineInterface()` in
@@ -239,4 +241,3 @@ initialized to zero; no-GUI modes never replace it with render/save status
 and produces the expected regular, nonempty, valid image with the requested
 dimensions inside the approved output root. Exit zero and `Image saved to:` are
 recorded but never treated as sufficient.
-

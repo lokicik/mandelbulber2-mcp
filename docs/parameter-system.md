@@ -6,6 +6,8 @@
 
 # Mandelbulber parameter system
 
+Current implementation note (2026-07-22): candidate extraction plus human review now produces the checked-in 2.34 catalog v2 with 58 descriptors. The catalog—not runtime introspection—is policy authority; unsupported parameters remain inspect-only.
+
 This document describes the pinned Mandelbulber `2.35-dev` source at commit
 `2a0026ea53c54bfaa5325329802d1ca90d61f24c`.
 
@@ -272,4 +274,3 @@ functions. The MVP should use a small reviewed allowlist. The preferred long-ter
 solution is a versioned upstream CLI/API operation that emits registry metadata,
 dynamic-object templates, formula applicability, and explicit limit presence in a
 machine-readable format.
-

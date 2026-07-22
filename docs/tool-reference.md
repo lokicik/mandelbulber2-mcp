@@ -1,56 +1,80 @@
-# Mandelbulber MCP tool and resource reference
+# Tool and resource reference
 
-Status: **current 0.4 public contract**  
-Transport: **stdio only**  
-Exact adapter: **`mandelbulber-2.34-windows`**
+Status: **current 0.9.0 public contract**
+Transport: **stdio only**
+Adapter: **`mandelbulber-2.34-windows`**
+Inventory: **23 tools, 3 resource templates**
 
-All tools use strict input and output schemas. Unknown fields are rejected. Every result contains `ok`, a UUID `operationId`, `mandelbulberVersion` or `null`, and bounded `diagnostics`. Operational failures set MCP `isError: true`. Public results never contain an executable path, host workspace path, environment, raw command, stack trace, or credential.
+All inputs/outputs are strict; unknown fields fail. Every result contains `ok`, UUID `operationId`, exact version or `null`, and bounded `diagnostics`. Failures set MCP `isError: true`. Public data omits absolute paths, executable paths, raw argv, environments, credentials, stacks, and internal PIDs.
 
-## Stable six-tool contract
+## Stable six
 
-These names and their result envelope remain compatible through 1.x.
-
-| Tool | Required input | Purpose and key failures |
+| Tool | Main input | Purpose/boundary |
 | --- | --- | --- |
-| `mandelbulber_probe` | `{}` | Re-admits the configured regular executable, verifies SHA-256, runs fixed `--version`, and requires exact `Mandelbulber 2.34`. Fails for missing, linked, replaced, mismatched, nonzero, timed-out, or wrong-version executables. |
-| `fract_inspect` | logical `scenePath` | Returns lexical header, ordered sections/records, duplicate keys, script flags, size, and hash. It does not claim full Mandelbulber semantic validity. |
-| `fract_clone` | trusted `templatePath`, safe `destinationName` | Creates a new UUID workspace, copies bytes unchanged, and writes manifest v2 provenance. Refuses overwrite, links, malformed/oversized input, and paths outside the template root. |
-| `fract_patch_safe` | managed scene, `expectedSha256`, 1-3 edits | Compatibility wrapper for existing unique unscripted `detail_level`, `image_width`, and `image_height`. Enforces value/pixel limits and atomically records revision history. |
-| `fract_validate` | managed scene, `expectedSha256` | Replays trusted provenance and applies the conservative static preview subset. Returns `validationStrength: "static-subset"`; it is not an upstream validation result. |
-| `fract_render_preview` | scene/hash, optional width/height, safe `outputName` | Runs fixed CPU PNG argv, one at a time, for at most 120 seconds. Success requires a new regular contained PNG with valid signature/IHDR and exact dimensions. |
+| `mandelbulber_probe` | `{}` | hash/identity-admit fixed executable and require exact `Mandelbulber 2.34` |
+| `fract_inspect` | logical `scenePath` | lexical header/sections/records/duplicates/scripts/hash; no semantic-validity claim |
+| `fract_clone` | trusted `templatePath`, safe `destinationName` | byte-identical clone into new manifest-v2/catalog-v2 workspace |
+| `fract_patch_safe` | managed scene/hash and 1–3 safe edits | compatibility wrapper for detail/width/height |
+| `fract_validate` | managed scene/hash | provenance plus conservative `static-subset` validation |
+| `fract_render_preview` | scene/hash, width/height, output basename | synchronous fixed CPU PNG preview, 5–512 and 120 seconds |
 
-## Discovery and reviewed scene control
+These names and the shared envelope remain compatible through `1.x`.
 
-| Tool | Input summary | Output / restrictions |
+## Discovery and typed scene tools
+
+| Tool | Input summary | Result/restriction |
 | --- | --- | --- |
-| `template_list` | optional cursor; limit 1-100 | Sorted logical template paths, SHA-256, and size. No host paths or link traversal. |
-| `scene_schema` | exact adapter; optional category or exact reviewed name; cursor/limit | Catalog v1 descriptors with type, defaults, upstream/MCP bounds, enums, serialization, mutability, risk tier, and exact source anchors. Current categories: image dimensions, render quality, camera. |
-| `scene_get` | scene/hash/revision, exact adapter, 1-3 names | Typed/raw values for `detail_level`, `image_width`, and `image_height`; targets must be existing, unique, and unscripted. |
-| `scene_patch` | scene/hash/revision, exact adapter, 1-3 numeric edits | Batch mutation of the same three reviewed records. Returns previous/new hash and revision plus a byte-preservation assertion. |
-| `camera_set` | scene/hash/revision, camera vector, target vector, optional FOV/perspective | Requires administrator profile `creative` or higher. Derives camera top, rotation, and target distance using the reviewed 2.34 `cCameraTarget` model and patches the complete existing record group. |
+| `template_list` | optional cursor, limit 1–100 | sorted logical path/hash/size; no host paths |
+| `scene_schema` | adapter; optional category, formula, name, mutability, risk; cursor/limit | reviewed catalog-v2 descriptors only |
+| `scene_get` | scene/hash/revision; 1–8 reviewed main names | typed value plus exact raw record/line |
+| `scene_patch` | scene/hash/revision; 1–8 typed edits | atomic batch, previous/new hash/revision, byte-preservation result |
+| `camera_set` | scene/hash/revision, camera/target, optional FOV/perspective | derives top/rotation/distance and patches complete reviewed group |
 
-`camera_set` accepts perspectives `three_point`, `fish_eye`, `equirectangular`, and `fish_eye_cut`. Camera and target must be finite, distinct, and within the declared coordinate/distance limits. Missing, duplicate, scripted, or malformed target records fail closed.
+`scene_get/patch` names are `detail_level`, `image_width`, `image_height`, `DE_factor`, `ambient_occlusion_quality`, `ambient_occlusion_enabled`, `raytraced_reflections`, and `reflections_max`. Width and height must be edited together and stay within preview policy.
+
+Camera perspectives are `three_point`, `fish_eye`, `equirectangular`, and `fish_eye_cut`. Camera and target must be finite, distinct, and within declared bounds.
+
+## Reviewed semantic tools
+
+All semantic mutations require `scenePath`, current `expectedSha256`, and current `expectedRevision`. They require administrator profile `creative` or higher.
+
+### `light_manage`
+
+Discriminated `action`:
+
+- `list`: lights 1–5;
+- `create`: IDs 2–5, optional reviewed values, complete server defaults and generated name;
+- `patch`: IDs 1–5, at least one reviewed value;
+- `remove`: IDs 2–5 only, complete reviewed unscripted record family required.
+
+Reviewed values include bounded booleans/numbers, position/rotation/target vectors, 16-bit RGB, type (`directional|point|spot|projection|beam`), and decay (`1/r|1/r2|1/r3`). Arbitrary suffixes/names/texture paths are rejected.
+
+### `material_manage`
+
+Actions: list existing IDs 1–64; patch one ID. Reviewed fields are surface/specular/transparency colors, metallic, reflectance, shading, specular/width, roughness, luminosity, surface/interior transparency, refraction, and Fresnel. Materials cannot be created/removed; textures/palettes/gradients/assets are inspect-only.
+
+### `formula_stack_set`
+
+Input: slot 1–9, symbolic formula `mandelbulb|mandelbox|menger_sponge`, optional Mandelbulb `power` 1–16. The adapter uses reviewed numeric IDs 2, 8, and 7 respectively, inserts missing reviewed defaults/sections, and leaves harmless obsolete parameters. Other formulas/parameters/scripts/custom code fail.
+
+Every semantic mutation returns typed changes, previous/new hash and revision, operation ID, and bounded diagnostics.
 
 ## Workspace lifecycle
 
-| Tool | Input summary | Result / restriction |
+| Tool | Input | Behavior |
 | --- | --- | --- |
-| `workspace_list` | cursor; limit 1-100 | Bounded manifest v1/v2 summaries with opaque workspace IDs. |
-| `workspace_status` | `workspaceId` | Current scene hash/revision, lifecycle, template provenance, catalog, and artifact identifiers. |
-| `workspace_diff` | workspace ID, current hash/revision | Replayable approved value-token edit ledger and byte-preservation status. |
-| `workspace_archive` | workspace ID, current hash/revision | Makes manifest v2 immutable and returns a five-minute deletion token. Re-archiving may issue a fresh token. |
-| `workspace_delete` | workspace ID and live deletion token | Deletes only that archived workspace after recursive containment, link, hard-link, and identity checks. Templates are never deletable. |
-| `workspace_upgrade` | legacy scene/hash/revision and new destination name | Clones and replays manifest v1 into a new manifest v2 workspace; the source is not changed or deleted. |
+| `workspace_list` | cursor/limit | bounded manifest summaries |
+| `workspace_status` | workspace UUID | scene identity/revision/lifecycle/catalog/artifact IDs |
+| `workspace_diff` | UUID/hash/revision | approved hash-chained edit ledger |
+| `workspace_archive` | UUID/hash/revision | immutable state plus five-minute delete token |
+| `workspace_delete` | UUID/token | delete only archived workspace after tree/link/identity scan |
+| `workspace_upgrade` | legacy scene/hash/revision/new basename | clone/replay into new manifest-v2/catalog-v2 workspace |
 
-Every mutation requires the latest hash/revision where the contract exposes them. New clones are manifest v2. Manifest v1 is read-only except for explicit clone-to-v2 upgrade.
+Quarantined workspaces are read-only. Clients cannot clear quarantine. Templates never receive archive/delete tokens.
 
 ## Finite render jobs
 
-These tools require administrator profile `production` or higher for submission. Status remains readable for persisted jobs.
-
 ### `render_submit`
-
-Input:
 
 ```json
 {
@@ -58,56 +82,51 @@ Input:
   "scenePath": "workspaces/<uuid>/scene.fract",
   "expectedSha256": "<64 lowercase hex>",
   "expectedRevision": 2,
-  "width": 64,
-  "height": 48,
-  "outputName": "preview-01"
+  "renderClass": "preview",
+  "width": 320,
+  "height": 240,
+  "outputName": "preview-01",
+  "idempotencyKey": "optional-safe-ascii"
 }
 ```
 
-The current production job preset deliberately retains preview limits: PNG, 5-512 per side, at most 262,144 pixels, 120 seconds, one concurrent render. The server persists the scene identity, adapter, profile, fixed internal argv, executable hash, timestamps, bounded process result, diagnostics, and artifact hash. Internal paths/argv/PIDs are removed from public status.
+`renderClass` defaults to `preview`. Production requires explicit administrator production configuration. Clients cannot provide timeout, format, executable, flags, environment, paths, or profile.
+
+The normalized request hash includes adapter, scene, hash/revision, class, dimensions, and output name. Same workspace/key/request returns the original job; a changed request returns `JOB_IDEMPOTENCY_CONFLICT`.
 
 ### `render_status`
 
-Input: `{ "jobId": "<uuid>" }`.
-
-States are `queued`, `running`, `succeeded`, `failed`, or `cancelled`. Progress is phase-level, not a claim of engine frame progress. A successful job contains an opaque artifact URI and verified PNG metadata.
+Input `{ "jobId": "<uuid>" }`. States: `queued|running|succeeded|failed|cancelled`; phases: queued/rendering/verifying/complete/failed/cancelled. Successful state includes opaque artifact URI and verified PNG metadata.
 
 ### `render_cancel`
 
-Input: `{ "jobId": "<uuid>" }`.
+Input `{ "jobId": "<uuid>" }`. Queued work cancels without spawn; running work terminates the owned Job Object and waits for terminal cleanup. Terminal jobs return `JOB_NOT_CANCELLABLE`.
 
-Queued jobs become cancelled without spawning. Running jobs persist the request, abort the owned process tree, wait for the worker to settle, and then return terminal status. Cancelling an already terminal job returns `JOB_NOT_CANCELLABLE`; cancellation is intentionally not advertised as idempotent in 0.4.
-
-On restart, a record left `running` becomes failed with `JOB_INTERRUPTED`. A stale persisted PID is never blindly killed because PID identity cannot be proven after a crash. Crash-orphan ownership is a production blocker pending Windows Job Object support or an upstream process identity contract.
+Job records remain readable across restart. Running records recover to `JOB_INTERRUPTED`; exact prepared transactions complete, unadmitted staged files are removed, and contradictory evidence quarantines the workspace.
 
 ## Resources
 
-| URI template | MIME | Authorization and bounds |
+| URI | MIME | Enforcement |
 | --- | --- | --- |
-| `mandelbulber://schema/{adapter}/{category}` | `application/json` | Exact adapter and one of `all`, `image-dimensions`, `render-quality`, `camera`. |
-| `mandelbulber://workspace/{workspaceId}/artifact/{artifactId}` | `image/png` | Artifact must exist in that manifest and re-pass hash, size, PNG, and dimension verification. |
-| `mandelbulber://workspace/{workspaceId}/log/{logId}` | `text/plain` | Manifest-authorized log only; at most 64 KiB and no NUL bytes. |
+| `mandelbulber://schema/{adapter}/{category}` | `application/json` | exact adapter/reviewed category, bounded JSON |
+| `mandelbulber://workspace/{workspaceId}/artifact/{artifactId}` | `image/png` | current manifest authorization plus identity/hash/size/PNG verification |
+| `mandelbulber://workspace/{workspaceId}/log/{logId}` | `text/plain` | current manifest authorization, bounded text, no NUL |
 
-Resources expose opaque identifiers, not filesystem paths.
+## Limits
 
-## Fixed policy limits
-
-| Policy | Value |
-| --- | --- |
-| Preview/job default | 320x240 PNG |
-| Dimensions | 5-512 per side |
-| Pixel maximum | 262,144 |
-| Render concurrency | 1 |
-| Render timeout | 120 seconds |
-| Scene size | 8 MiB |
-| Line size | 64 KiB |
-| Lines/records | 10,000 each |
-| stdout/stderr | 64 KiB each |
-| Workspace quota | 1 GiB |
-| Audit file | 64 MiB maximum |
-| Persistent job store | 64 MiB; 256 KiB per record; 10,000 records maximum |
-| Workspace artifacts | 1,000 manifest entries |
+| Policy | Preview | Production default/hard |
+| --- | ---: | ---: |
+| dimensions | 5–512 | 2048 default, 4096 hard |
+| pixels | 262,144 | 4,194,304 default, 16,777,216 hard |
+| timeout | 120 s | 600 s default, 3,600 s hard |
+| PNG | 64 MiB | 256 MiB |
+| Job memory/processes | helper default 4 GiB/4 | 4 GiB/4 default, 8 GiB/4 hard |
+| total concurrency | 1 | 1 default, 2 hard; never two production |
+| managed storage | 1 GiB | 10 GiB default, 50 GiB hard |
+| scene/line/records | 8 MiB / 64 KiB / 10,000 | same |
+| stdout/stderr | 64 KiB each | same |
+| jobs | 10,000 records, 256 KiB each, 64 MiB store | same |
 
 ## Not registered
 
-`light_manage`, `material_manage`, and `formula_stack_set` remain pending complete 2.34 descriptor/applicability review. Animation, GPU, voxel, assets, netrender, and trusted-script execution have no public tool until their separate capability gates pass. Arbitrary shell, argv, overrides, paths, environments, endpoints, scripts, and custom formula source are permanently excluded.
+Assets, animations, voxel export, GPU/OpenCL, Linux, and additional versions are future exact modules. Netrender/trusted code templates are blocked upstream. GUI automation, arbitrary shell/argv/override/path/environment/endpoint/script/code, and Mandelbulber common queue are permanently excluded.

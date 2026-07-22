@@ -1,197 +1,159 @@
 # Mandelbulber MCP security model
 
-Status: **current 0.4.0 product security contract**  
-Last reconciled: **2026-07-21**  
-Production status: **blocked on T20-T22**
+Status: **current 0.9.0 security contract**
+Last reconciled: **2026-07-22**
+Production status: **implementation complete; 1.0 deployment/signing gates remain**
 
-This document is normative for the standalone server. The 2.35-dev source investigation remains historical evidence; current runtime support is the exact `mandelbulber-2.34-windows` adapter documented in [compatibility.md](compatibility.md).
-
-## Boundary and evidence
-
-The server assumes the MCP client, scene bytes, names, renderer streams, logs, artifacts, and persisted records are untrusted. Administrator configuration is trusted only after admission. The admitted Mandelbulber executable and trusted templates are still parsed and executed inside a constrained boundary because native parsers and renderers remain attack surfaces.
-
-Current evidence layers are:
-
-- **implemented:** enforced by current TypeScript code and automated tests;
-- **verified:** exercised against the admitted local Mandelbulber 2.34 executable;
-- **pending:** designed but not yet release-qualified;
-- **blocked-upstream:** cannot be made trustworthy without an upstream or OS ownership contract;
-- **excluded:** no public API will expose it.
-
-Historical source facts behind this boundary are traced in [source-map.md](source-map.md), [cli-reference.md](cli-reference.md), and [fract-format.md](fract-format.md). Runtime contradictions and false-success cases are recorded in [unresolved-tests.md](unresolved-tests.md).
+This document is normative. The server treats MCP inputs, scene bytes, Mandelbulber output, artifacts, and persisted records as untrusted. Administrator configuration is trusted only after admission; the native renderer remains inside a constrained process/filesystem boundary.
 
 ## Trust zones
 
-| Zone | Examples | Policy |
+| Zone | Examples | Enforcement |
 | --- | --- | --- |
-| administrator configuration | executable root/path/hash, template root, work root, profile ceiling | startup validation; never accepted from tools |
-| immutable inputs | exact adapter catalog, reviewed template bytes | hashes, source anchors, read-only deployment |
-| managed mutable state | manifest-v2 workspaces, scenes, jobs, audit, outputs | logical identifiers, quotas, strict schemas, atomic replacement |
-| child process | admitted Mandelbulber 2.34 | fixed argv/env/cwd, one concurrent render, timeout/cancel/tree kill |
-| MCP client | all tool arguments and resource URIs | strict schemas, profile ceiling, bounded output, no host paths |
+| administrator configuration | executable/root/hash, helper/hash, template/work roots, profile, limits | startup schema/path validation; never tool inputs |
+| reviewed immutable data | exact adapter, catalog v2, template hashes | checked-in policy, source anchors, read-only deployment |
+| managed mutable state | scenes, manifests, revisions, jobs, audit, artifacts | opaque IDs, containment, identity/hash, quotas, atomic writes |
+| child process | Mandelbulber 2.34 | fixed argv/env/cwd, Job Object, timeout/cancel, bounded capture |
+| MCP client | every tool argument/resource URI | strict schemas/profile ceiling/bounded responses |
 
-## Implemented controls
+## Command and executable boundary
 
-### Executable and command admission
+`src/config.ts`, `src/mandelbulber.ts`, and `src/process-runner.ts` require a server-configured absolute executable below its configured root, a reviewed SHA-256, a regular non-linked identity, and exact CLI output `Mandelbulber 2.34`. Hash and identity are rechecked before execution.
 
-- `src/config.ts` accepts executable configuration only from the server environment and requires path, root, and lowercase SHA-256 together.
-- `src/executable.ts` canonicalizes the configured root, rejects a linked/non-regular executable, checks containment and file identity, and recomputes SHA-256.
-- `src/adapters.ts` admits only exact CLI output `Mandelbulber 2.34`; unknown versions never fall back to a range.
-- `src/mandelbulber.ts` constructs a fixed argv array and `src/process-runner.ts` spawns directly with `shell: false`.
-- Clients cannot provide an executable, flag, raw override, environment entry, working directory, format, network endpoint, or command fragment.
-
-Only the preview still argv is emitted:
+Rendering uses only this argv shape, with each value a separate argument:
 
 ```text
 mandelbulber2 --nogui --no-cli-color --format png --res WIDTHxHEIGHT
   --output OUTPUT --logfilepath LOG SCENE
 ```
 
-Every value is a separate process argument derived from admitted state and validated typed input.
+`spawn` uses `shell: false`. Clients cannot supply commands, flags, overrides, formats, executables, environments, working directories, native paths, endpoints, credentials, scripts, or code.
 
-### Filesystem containment
+## Native Windows supervisor
 
-`src/fs-policy.ts` is the shared path boundary. It:
+The dependency-free C++ helper implements protocol 1. Before each supervised launch the server recomputes its SHA-256. The helper:
 
-- accepts only namespaced logical paths and server-generated workspace UUIDs;
-- rejects traversal, absolute/drive/UNC/device/ADS-like forms through schema and segment checks;
-- canonicalizes configured roots and requires template/work roots to be disjoint;
-- rejects symbolic links, junction-like components, and regular files with link count other than one;
-- compares file identity before, during, and after reads;
-- uses create-new for new managed files and sibling temporary files plus rename for replacement;
-- scans managed workspace bytes before allocation and reserves worst-case render output against the 1 GiB global work quota;
-- rejects linked files during quota scans and during staged-output cleanup.
+- creates a Windows Job Object with `KILL_ON_JOB_CLOSE`;
+- applies Job-memory and active-process limits;
+- starts Mandelbulber suspended, assigns it to the Job Object, then resumes it;
+- monitors the Node parent and terminates the whole job if Node exits;
+- returns the renderer exit code and inherits bounded stdout/stderr pipes;
+- terminates the Job Object on timeout/cancellation when Node closes the helper process;
+- exposes `--self-check` for non-elevated, NTFS, and reparse-free work-root verification.
 
-Windows privileged reparse-point and replacement-race coverage remains a production gate because the current account cannot create every fixture.
+Verified evidence includes output/exit forwarding, cancellation, dummy-child parent crash, and a real slow Mandelbulber render where force-killing Node removed both the helper and observed renderer child with no PNG left.
 
-### Template and scene mutation
+The checked-in helper is unsigned development evidence. Authenticode signing is a 1.0 gate.
 
-- Templates are read-only inputs and cannot be patched, overwritten, archived, or deleted.
-- `fract_clone` copies admitted bytes into a new workspace and records source identity/hash/provenance in manifest v2.
-- Every mutation requires current `expectedSha256` and `expectedRevision` preconditions.
-- `src/fract.ts` edits only the byte span of an existing unique unscripted allowlisted value; unrelated bytes, ordering, comments, and newline style remain unchanged.
-- `fract_patch_safe` remains limited to `detail_level`, `image_width`, and `image_height`.
-- `scene_patch` exposes only reviewed scalar descriptors; `camera_set` exposes one reviewed consistent camera record group.
-- Missing, duplicate, scripted, malformed, out-of-range, nonfinite, unsupported, or stale records fail closed.
-- No complete custom `.fract` serializer is used.
+## Filesystem containment
 
-Static validation is deliberately labeled `static-subset`. It cannot make Mandelbulber's tolerant decoder authoritative.
+`src/fs-policy.ts` accepts namespaced logical paths only. Contract schemas reject traversal, absolute/drive/UNC/device/ADS forms, backslashes, NULs, unsafe segments, and Windows reserved basenames.
 
-### Workspace lifecycle
+The policy:
 
-- Manifest v2 records a monotonically increasing revision, provenance, scene hash, and authorized artifacts.
-- Manifest v1 remains readable. Upgrade creates a new manifest-v2 workspace and replays supported deltas; the old workspace is not rewritten.
-- Workspace mutation is serialized per workspace.
-- `workspace_archive` issues a short-lived deletion token; `workspace_delete` requires the token and revalidates manifest identity and link state.
-- Source templates can never receive an archive/delete token.
-- Workspace/resource lists are bounded, sorted, and cursor based.
+- canonicalizes disjoint template/work roots;
+- rejects linked configured roots and linked path components;
+- rejects regular files with link count other than one;
+- opens files and compares device/inode/size/mtime/link identity before and after reads;
+- uses create-new for new files and sibling temporary files plus rename for replacement;
+- rechecks expected scene hash/revision and serializes mutations per workspace;
+- scans managed storage, link state, and quota before reservations;
+- validates deletion trees before recursive removal.
 
-### Resources and information disclosure
+Current tests pass for junction roots, internal output junctions, external hard links, logical UNC/device/ADS/reserved inputs, identity changes, and quota limits. File/directory symlink coverage remains privilege-gated on this machine; generic reparse/mount-point and adversarial replacement-race CI remain 1.0 gates.
 
-Read-only resources use opaque identifiers:
+## Template and scene control
 
-- `mandelbulber://schema/{adapter}/{category}`;
-- `mandelbulber://workspace/{workspaceId}/artifact/{artifactId}`;
-- `mandelbulber://workspace/{workspaceId}/log/{logId}`.
+Only trusted templates are cloned. Templates are never mutated, archived, deleted, or used as render output roots.
 
-`src/resource-service.ts` authorizes every artifact/log against the current manifest, rereads the contained regular file, verifies SHA-256 and MIME, and returns bounded content. Public tool/resource results do not expose executable paths, absolute workspace paths, environment values, raw command lines, stack traces, or credentials.
+Catalog-v2 mutations require current scene SHA-256 and workspace revision. The editor replaces reviewed value spans or selected whole record lines while preserving unrelated bytes, comments, ordering, and newline style. Missing, duplicate, malformed, scripted, ambiguous, unsupported, nonfinite, or out-of-policy records fail closed. Every batch is atomically written and recorded in a hash-chained revision journal.
 
-### Rendering and artifact success
+No full `.fract` serializer is used. Static validation is explicitly `static-subset`; it cannot convert Mandelbulber’s tolerant decoder into authoritative validation.
 
-Preview policy in `src/contracts.ts` is fixed:
+Scripts and custom formula source are never client inputs. External assets and texture paths remain inspect-only until the future immutable asset registry.
 
-- PNG-only CPU stills;
-- dimensions 5-512;
-- at most 262,144 pixels;
-- one active Mandelbulber render;
-- 120-second wall-clock timeout;
-- 64 KiB capture per stdout/stderr stream;
-- 8 MiB admitted managed-file limit, 64 MiB primary PNG policy ceiling, and 1 GiB work-root quota.
+## Workspace, resource, and deletion boundary
 
-`src/png.ts` requires a nonempty regular PNG with valid signature, IHDR, exact requested dimensions, bounded size, and SHA-256. `src/mandelbulber.ts` enumerates output before/after and rejects unexpected files. Exit code and human output are diagnostic only because real 2.34 tests confirmed several false-success paths.
+Manifest v2 records adapter/catalog, immutable template identity/hash, current scene identity/hash/revision, approved edit journal, lifecycle, and authorized artifacts. Legacy upgrades clone; they do not rewrite originals.
 
-### Persistent finite jobs
+Archive makes a workspace immutable. Delete requires a short-lived token and fresh tree/link/identity validation. Quarantine makes a contradictory workspace read-only; clients cannot clear it.
 
-`render_submit`, `render_status`, and `render_cancel` use the server scheduler, never Mandelbulber's common queue.
+Schema, image, and log resources use opaque URIs. Reads authorize the artifact against the current manifest, enforce kind/MIME/size, reread a contained regular file, and compare exact hash. Absolute paths and environments are not returned.
 
-- Admission snapshots scene hash, revision, exact adapter, capability profile, fixed request values, and limits.
-- `src/job-store.ts` validates bounded immutable JSON job records, serializes writes, rejects hard links, and caps record count/storage.
-- A staged render is not manifest-authorized until PNG/log verification succeeds and both artifacts are added in one manifest replacement.
-- Cancellation is serialized against process-start/finalization state. A cancelled or failed job removes its named staged PNG/log and admits no artifact.
-- Timeout, explicit cancellation, stdio disconnect, and graceful server shutdown terminate the owned process tree and wait for settlement.
-- Restart changes a persisted `running` record to `failed/JOB_INTERRUPTED` without killing the stale PID, because ownership cannot safely be inferred from a recycled process identifier.
+## Job durability and recovery
 
-One cross-file durability gap remains: manifest artifact admission and terminal job-record persistence are separate atomic file replacements. A crash between them can leave an authorized artifact with an interrupted job record. Recovery/quarantine or a transactional journal is required before 1.0.
+New jobs use record version 2 and persist:
 
-### Audit and bounded storage
+- scene hash/revision and exact adapter/render class;
+- fixed request/argv metadata and executable identity;
+- normalized request hash and optional workspace-scoped idempotency key;
+- timestamps, state/progress, bounded process diagnostics, and artifact identity;
+- producer job/operation IDs.
 
-`src/audit.ts` writes schema-validated single-line JSON without raw host paths or secrets. Audit and job writers serialize concurrent appends/replacements, reject linked destinations, cap individual records, and enforce fixed total storage ceilings. Scene contents, client scripts, formula source, full environments, and unbounded renderer streams are not stored.
+Idempotent repeats return the original job; key reuse with different normalized input returns `JOB_IDEMPOTENCY_CONFLICT`.
 
-## Capability profiles
+Artifact finalization uses a transaction journal: prepare verified artifacts, admit them to the manifest, persist terminal job state, then remove the journal. Restart either completes the exact transaction, removes unadmitted staged output, or quarantines contradictory hash/identity evidence. Interrupted running jobs fail with `JOB_INTERRUPTED`; stale persisted PIDs are never killed after restart.
 
-| Profile | Current public capability | Security status |
-| --- | --- | --- |
-| `preview` | stable six tools, discovery/workspaces/resources, reviewed scalar patch, synchronous CPU PNG | enabled by default; functionally verified |
-| `creative` | preview plus semantic camera editing | functionally verified |
-| `production` | creative plus persistent finite CPU still jobs under preview limits | functionally verified; not production-qualified |
-| `advanced` | no extra tool is registered yet | pending separate animation/GPU/voxel/assets modules |
-| `restricted` | no netrender or code-bearing tool is registered yet | blocked-upstream/administrator-only design |
+Terminal retention defaults to 30 days and is administrator-configurable. Workspace deletion removes associated managed state. Audit/job payloads and stdout/stderr are bounded.
 
-A client cannot select or raise the ceiling. Selecting a higher administrator profile does not make an unimplemented capability available.
+## Render success and cost controls
 
-Scripts and custom formula source are never client inputs. A future restricted renderer may accept only an administrator-approved immutable template hash; endpoints and credentials remain administrator configuration.
+Exit code and human output never establish success. A render succeeds only with a regular, contained, nonempty PNG whose signature, IHDR, dimensions, size, scene hash, SHA-256, and manifest admission all pass. Missing, empty, oversized, linked, mutated, malformed, wrong-dimension, and unexpected outputs fail.
+
+Preview: CPU/PNG, 5–512, 262,144 pixels, 120 seconds, 64 MiB PNG.
+
+Production defaults: CPU/PNG, 2048 maximum dimension, 4,194,304 pixels, 600 seconds, 256 MiB PNG, 4 GiB Job memory, four Job processes, one production job, 10 GiB work storage. Compiled hard ceilings are 4096, 16,777,216 pixels, 3,600 seconds, 8 GiB, two total renders, and 50 GiB storage. Administrator settings may not exceed them.
+
+Production requires explicit profile/enable settings, dedicated-account confirmation, configured helper/executable hashes, and a successful helper host check. The server scheduler—not Mandelbulber common queue—owns concurrency and recovery.
+
+## Deployment gate
+
+Run `npm run check:windows-production` under the intended service identity. A pass requires:
+
+- nonadministrator/non-elevated identity;
+- exact executable and helper hashes;
+- successful native NTFS/reparse host check;
+- reparse-free executable/template/work roots;
+- executable and template roots not writable by the service identity;
+- work root writable by the service identity;
+- report path contained below the work root.
+
+The current development run passes every check except template-root read-only access, so production deployment correctly remains blocked. The operator confirmation environment variable must only be set after this report passes and write auditing is archived.
+
+The service identity must have no access to unrelated projects/credentials and outbound network should be denied. Mandelbulber 2.34 was observed writing to the real Windows profile despite environment redirection; therefore a dedicated account and write inventory are mandatory.
 
 ## Threat/control matrix
 
-| Threat | Required response | Current status |
+| Threat | Control | Status |
 | --- | --- | --- |
-| shell or option injection | fixed argv, no shell/raw flags | implemented/tested |
-| path traversal/host path leak | logical identifiers, canonical containment, redaction | implemented/tested |
-| symlink/junction/reparse escape | component/link checks plus privileged fixtures | partial; T21 blocked |
-| hard-link escape | link-count checks for admitted, mutable, stored, and deleted files | implemented/tested |
-| source overwrite | immutable template boundary and clone-only write path | implemented/tested |
-| stale/concurrent patch | hash and revision preconditions plus workspace lock | implemented/tested |
-| unbounded render | dimension/pixel/time/concurrency/quota caps | implemented/tested |
-| false render success | independent PNG verification | verified against 2.34 |
-| orphan on timeout/cancel/disconnect | process-tree kill and graceful shutdown | verified for owned live process |
-| orphan after unclean Node crash | OS-owned Job Object/process primitive | blocked; T22 |
-| malformed `.fract` | strict lexical/static subset; trusted provenance | implemented/tested |
-| expensive trusted template | timeout/quota; administrator review; future OS memory/CPU cap | residual risk |
-| scripts/custom formula | client input permanently excluded | implemented by rejection |
-| netrender/network endpoint | no public surface | excluded/blocked-upstream |
-| artifact/log exfiltration | manifest authorization, MIME/hash checks, opaque URIs | implemented/tested |
-| deletion abuse | archive token, expiry, identity/link rechecks | implemented/tested |
+| arbitrary command/shell injection | fixed argv, `shell:false`, no raw client fields | implemented/tested |
+| executable substitution | root/path/identity/SHA/version admission every launch | implemented/tested |
+| helper substitution | helper identity/SHA before launch | implemented/tested |
+| path traversal/UNC/device/ADS | logical schemas and canonical containment | implemented/tested |
+| symlink/junction/reparse escape | component checks/native host check/privileged matrix | junction pass; privileged remainder blocked-external |
+| hard-link escape | link-count checks across scene/store/artifacts/deletion | implemented/tested |
+| template overwrite | read-only clone boundary and deployment ACL check | implemented; deployment evidence pending |
+| stale/concurrent mutation | expected hash/revision/workspace lock | implemented/tested |
+| malformed `.fract` | lexical limits, provenance, scripts/custom code rejection | implemented/tested |
+| expensive render | fixed dimensions/time/memory/process/storage/concurrency | implemented/tested |
+| false success | independent PNG and manifest verification | verified against 2.34 |
+| timeout/cancel orphan | Job Object/process-tree termination | verified |
+| unclean Node crash orphan | Job Object parent monitor | verified with real renderer |
+| crash finalization split-brain | transaction journal/reconciliation/quarantine | implemented/tested |
+| output flooding | bounded capture and payload schemas | implemented/tested |
+| artifact exfiltration | opaque manifest authorization, MIME/hash/size | implemented/tested |
+| accidental final render | preview default; production explicit/admin-limited | implemented/tested |
+| client scripts/custom code/network | no public surface | excluded/blocked-upstream |
 
-## Deployment requirements
+## Residual risks and release blockers
 
-Before production, run the server under a dedicated nonadministrator Windows identity with:
+The remaining 1.0 blockers are external/operational:
 
-- read/execute only on the admitted Mandelbulber installation;
-- read-only access to reviewed templates/assets;
-- full control only over its private work/profile roots;
-- no access to operator credentials or unrelated projects;
-- outbound network denied;
-- OS-level CPU, memory, disk, process-count, and child-process containment;
-- audited write inventory and retention/backup policy.
+1. restricted service-account write inventory and passing deployment report;
+2. privileged generic-reparse/mount-point and adversarial TOCTOU CI;
+3. Authenticode-signed helper plus published signed hash/metadata;
+4. final release CI/package evidence.
 
-Environment-only `HOME`/`USERPROFILE` redirection is insufficient for installed Mandelbulber 2.34: runtime testing observed writes resolving to the real profile. The dedicated account is therefore a release gate, not an optional recommendation.
+Residual product risks remain even after those gates: native Qt/image/formula parsers are attack surfaces; trusted templates can be computationally expensive; validation is a static subset; the local Mandelbulber hash is deployment-specific; and two moderate transitive Hono static-server advisories remain in the SDK dependency graph even though this server registers only stdio.
 
-## Production blockers and residual risks
-
-Production release remains blocked by:
-
-1. **T20:** dedicated-account filesystem/process-write inventory;
-2. **T21:** privileged junction, symlink, generic reparse, replacement-race, ADS, UNC/device, and interrupted-write matrix;
-3. **T22:** Windows Job Object or equivalent crash-owned descendant cleanup;
-4. transaction/recovery handling for the artifact-manifest/job-record crash window;
-5. complete OS CPU/memory/process limits and quota/retention operational evidence.
-
-Additional residual risks:
-
-- a reviewed template can still be computationally expensive at low resolution;
-- native Qt/image/formula parsers remain an attack surface, so arbitrary scenes/assets are not admitted;
-- the current 2.34 executable hash is local deployment evidence, not a universal release hash;
-- validation remains a static subset until upstream exposes strict validation;
-- two moderate transitive Hono static-server advisories exist through the MCP SDK; this stdio-only server does not register that path, but the dependency must be tracked.
-
-See [unresolved-tests.md](unresolved-tests.md) for exact commands and [implementation-plan.md](implementation-plan.md) for release status.
+Netrender and trusted code-bearing templates remain blocked upstream. GUI automation, arbitrary commands/flags/overrides/code/endpoints, and Mandelbulber common queue remain permanently excluded.
