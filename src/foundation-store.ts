@@ -222,30 +222,28 @@ export class FoundationStore {
 
   private async upgradeUnlocked(input: WorkspaceUpgradeInput) {
     const source = await this.scenes.requireProvenance(input.scenePath, input.expectedSha256, false);
-    if (source.manifest.manifestVersion !== 1) throw new Error("WORKSPACE_UPGRADE_REQUIRED");
+    if (source.manifest.manifestVersion === 2 && source.manifest.catalogVersion !== 1) throw new Error("WORKSPACE_UPGRADE_REQUIRED");
     if (source.manifest.scene.revision !== input.expectedRevision) throw new Error("WORKSPACE_STALE_REVISION");
     const clone = await this.scenes.clone(source.manifest.template.logicalPath, input.destinationName);
     let scene = clone.scene;
+    let revision = 0;
     const grouped = new Map<number, typeof source.manifest.edits>();
     for (const edit of source.manifest.edits) grouped.set(edit.revision, [...(grouped.get(edit.revision) ?? []), edit]);
     for (const edits of grouped.values()) {
-      const patched = await this.scenes.patch({
+      if (edits.some((edit) => edit.operation !== "replace")) throw new Error("WORKSPACE_UPGRADE_REQUIRED");
+      const patched = await this.scenes.patchApprovedValues({
         scenePath: scene.logicalPath,
         expectedSha256: scene.sha256,
-        edits: edits.map((edit) => {
-          if (!isLegacyPatchName(edit.name)) throw new Error("WORKSPACE_UPGRADE_REQUIRED");
-          return { section: edit.section, name: edit.name, value: Number(edit.after) };
-        }),
+        expectedRevision: revision,
+        edits: edits.map((edit) => ({ section: edit.section, name: edit.name, after: edit.after })),
       });
       scene = patched.scene;
+      revision = patched.revision;
     }
-    if (scene.sha256 !== source.scene.sha256 || !scene.bytes.equals(source.scene.bytes)) {
-      throw new Error("VALIDATION_UNAPPROVED_DELTA");
-    }
+    if (scene.sha256 !== source.scene.sha256 || !scene.bytes.equals(source.scene.bytes)) throw new Error("VALIDATION_UNAPPROVED_DELTA");
     const destinationManifest = requireManifestV2(await readManifest(this.policy, clone.workspaceId));
     return { source: source.manifest, destination: destinationManifest, scene };
   }
-
   async recordArtifact(input: Omit<ManifestArtifact, "artifactId" | "createdAt">): Promise<ManifestArtifact> {
     const artifacts = await this.recordArtifacts([input]);
     const artifact = artifacts[0];

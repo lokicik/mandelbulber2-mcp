@@ -1,11 +1,13 @@
 import { FractPatchSafeInputSchema, type FractPatchSafeInput } from "./contracts.js";
-import { applyApprovedValueEdits, applySafeEdits, parseFract, validateForMvp, type ParsedFract, type ValidationCheck } from "./fract.js";
+import { applyApprovedRecordChanges, applyApprovedValueEdits, applySafeEdits, parseFract, validateForMvp, type AppliedRecordChange, type ApprovedRecordChange, type ParsedFract, type ValidationCheck } from "./fract.js";
 import type { AdmittedFile, FilesystemPolicy } from "./fs-policy.js";
 import { sha256 } from "./fs-policy.js";
 import { withWorkspaceLock } from "./workspace-lock.js";
 import {
+  appendJournalEdits,
   createManifest,
   readManifest,
+  requireCatalogV2,
   replaceManifest,
   writeNewManifest,
   WorkspaceManifestSchema,
@@ -68,6 +70,7 @@ export class SceneStore {
   }> {
     const validated = FractPatchSafeInputSchema.parse(input);
     const current = await this.requireProvenance(validated.scenePath, validated.expectedSha256);
+    requireCatalogV2(current.manifest);
     if (expectedRevision !== undefined && current.manifest.scene.revision !== expectedRevision) {
       throw new Error("WORKSPACE_STALE_REVISION");
     }
@@ -79,10 +82,7 @@ export class SceneStore {
     const updated = WorkspaceManifestSchema.parse({
       ...current.manifest,
       scene: { ...current.manifest.scene, currentSha256: newSha256, revision },
-      edits: [
-        ...current.manifest.edits,
-        ...applied.edits.map((edit) => ({ ...edit, revision, timestamp, previousSha256: current.scene.sha256, newSha256 })),
-      ],
+      edits: appendJournalEdits(current.manifest.edits, applied.edits.map((edit) => ({ ...edit, operation: "replace" as const, revision, timestamp, previousSha256: current.scene.sha256, newSha256 }))),
     });
     await this.policy.replaceManaged(validated.scenePath, applied.bytes);
     await replaceManifest(this.policy, updated);
@@ -93,13 +93,14 @@ export class SceneStore {
     scenePath: string;
     expectedSha256: string;
     expectedRevision: number;
-    edits: readonly { section: "main_parameters"; name: string; after: string }[];
+    edits: readonly { section: string; name: string; after: string }[];
   }): Promise<{
     scene: AdmittedFile; previousSha256: string; previousRevision: number; revision: number;
     edits: readonly { section: string; name: string; before: string; after: string }[];
   }> {
     return withWorkspaceLock(workspaceId(input.scenePath), async () => {
       const current = await this.requireProvenance(input.scenePath, input.expectedSha256);
+      requireCatalogV2(current.manifest);
       if (current.manifest.scene.revision !== input.expectedRevision) throw new Error("WORKSPACE_STALE_REVISION");
       const applied = applyApprovedValueEdits(parseFract(current.scene.bytes), input.edits);
       const newSha256 = sha256(applied.bytes);
@@ -108,12 +109,7 @@ export class SceneStore {
       const updated = WorkspaceManifestSchema.parse({
         ...current.manifest,
         scene: { ...current.manifest.scene, currentSha256: newSha256, revision },
-        edits: [
-          ...current.manifest.edits,
-          ...applied.edits.map((edit) => ({
-            ...edit, revision, timestamp, previousSha256: current.scene.sha256, newSha256,
-          })),
-        ],
+        edits: appendJournalEdits(current.manifest.edits, applied.edits.map((edit) => ({ ...edit, operation: "replace" as const, revision, timestamp, previousSha256: current.scene.sha256, newSha256 }))),
       });
       await this.policy.replaceManaged(input.scenePath, applied.bytes);
       await replaceManifest(this.policy, updated);
@@ -125,6 +121,30 @@ export class SceneStore {
     });
   }
 
+  async mutateApprovedRecords(input: {
+    scenePath: string; expectedSha256: string; expectedRevision: number; changes: readonly ApprovedRecordChange[];
+  }): Promise<{
+    scene: AdmittedFile; previousSha256: string; previousRevision: number; revision: number; edits: readonly AppliedRecordChange[];
+  }> {
+    if (input.changes.length < 1 || input.changes.length > 64) throw new Error("PATCH_INVALID_VALUE");
+    return withWorkspaceLock(workspaceId(input.scenePath), async () => {
+      const current = await this.requireProvenance(input.scenePath, input.expectedSha256);
+      requireCatalogV2(current.manifest);
+      if (current.manifest.scene.revision !== input.expectedRevision) throw new Error("WORKSPACE_STALE_REVISION");
+      const applied = applyApprovedRecordChanges(parseFract(current.scene.bytes), input.changes);
+      const newSha256 = sha256(applied.bytes); const revision = current.manifest.scene.revision + 1;
+      const timestamp = new Date().toISOString();
+      const updated = WorkspaceManifestSchema.parse({
+        ...current.manifest, scene: { ...current.manifest.scene, currentSha256: newSha256, revision },
+        edits: appendJournalEdits(current.manifest.edits, applied.edits.map((edit) => ({
+          ...edit, revision, timestamp, previousSha256: current.scene.sha256, newSha256,
+        }))),
+      });
+      await this.policy.replaceManaged(input.scenePath, applied.bytes); await replaceManifest(this.policy, updated);
+      return { scene: await this.policy.readManaged(input.scenePath), previousSha256: current.scene.sha256,
+        previousRevision: current.manifest.scene.revision, revision, edits: applied.edits };
+    });
+  }
   async validate(scenePath: string, expectedSha256: string): Promise<{ scene: AdmittedFile; checks: readonly ValidationCheck[] }> {
     const current = await this.requireProvenance(scenePath, expectedSha256);
     const parsed = parseFract(current.scene.bytes);
@@ -150,9 +170,16 @@ export class SceneStore {
     let replay: Buffer = Buffer.from(template.bytes);
     for (const edit of manifest.edits) {
       const parsed = parseFract(replay);
-      const record = parsed.records.find((candidate) => candidate.section === edit.section && candidate.name === edit.name);
-      if (record === undefined || record.rawValue.trim() !== edit.before) throw new Error("VALIDATION_UNAPPROVED_DELTA");
-      replay = applyApprovedValueEdits(parsed, [{ section: edit.section, name: edit.name, after: edit.after }]).bytes;
+      const matches = parsed.records.filter((candidate) => candidate.section === edit.section && candidate.name === edit.name);
+      if (edit.operation === "insert") {
+        if (matches.length !== 0 || edit.before !== "") throw new Error("VALIDATION_UNAPPROVED_DELTA");
+      } else if (matches.length !== 1 || matches[0]?.rawValue.trim() !== edit.before) {
+        throw new Error("VALIDATION_UNAPPROVED_DELTA");
+      }
+      replay = applyApprovedRecordChanges(parsed, [{
+        operation: edit.operation, section: edit.section, name: edit.name,
+        ...(edit.operation === "remove" ? {} : { after: edit.after }),
+      }]).bytes;
     }
     if (sha256(replay) !== scene.sha256 || !replay.equals(scene.bytes)) throw new Error("VALIDATION_UNAPPROVED_DELTA");
     return { scene, manifest };

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ADAPTER_ID } from "./adapters.js";
+import { ADAPTER_ID, CATALOG_VERSION } from "./adapters.js";
 import { BaseResultSchema, ManagedScenePathSchema } from "./contracts.js";
 
 const Sha256Schema = z.string().regex(/^[a-f0-9]{64}$/);
@@ -29,7 +29,7 @@ export const CameraSetInputSchema = z.object({
 export const CameraSetOutputSchema = BaseResultSchema.extend({
   camera: z.object({
     adapterId: z.literal(ADAPTER_ID),
-    catalogVersion: z.literal(1),
+    catalogVersion: z.literal(CATALOG_VERSION),
     position: Vector3Schema,
     target: Vector3Schema,
     top: Vector3Schema,

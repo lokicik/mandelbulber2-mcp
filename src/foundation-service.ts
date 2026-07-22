@@ -176,12 +176,13 @@ export class FoundationService {
       return SceneGetOutputSchema.parse({
         ok: true, operationId, mandelbulberVersion: null, diagnostics: [],
         scene: { path: result.scene.logicalPath, sha256: result.scene.sha256, sizeBytes: result.scene.bytes.length },
-        values: { adapterId: input.adapterId, catalogVersion: 1, revision: result.revision, records: result.records },
+        values: { adapterId: input.adapterId, catalogVersion: CATALOG_VERSION, revision: result.revision, records: result.records },
       });
     }, SceneGetOutputSchema);
   }
 
   async scenePatch(input: ScenePatchInput): Promise<ScenePatchOutput> {
+    if (input.edits.some((edit) => !["detail_level", "image_width", "image_height"].includes(edit.name))) this.requireProfile("creative");
     return this.execute("scene_patch", async (operationId) => {
       const result = await this.control.patch(input);
       return ScenePatchOutputSchema.parse({
@@ -286,8 +287,10 @@ export class FoundationService {
         upgrade: {
           sourceWorkspaceId: result.source.workspaceId,
           destinationWorkspaceId: result.destination.workspaceId,
-          sourceManifestVersion: 1,
+          sourceManifestVersion: result.source.manifestVersion,
+          sourceCatalogVersion: result.source.manifestVersion === 2 ? result.source.catalogVersion : null,
           destinationManifestVersion: 2,
+          destinationCatalogVersion: CATALOG_VERSION,
           destinationScenePath: result.scene.logicalPath,
           destinationSha256: result.scene.sha256,
           revision: result.destination.scene.revision,

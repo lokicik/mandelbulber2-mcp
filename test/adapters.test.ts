@@ -18,24 +18,24 @@ test("the adapter registry admits one exact reviewed 2.34 Windows adapter", () =
   assert.throws(() => getAdapter("2.34"), /POLICY_UNSUPPORTED_CAPABILITY/);
 });
 
-test("the initial catalog is source anchored and preserves upstream versus MCP bounds", () => {
+test("catalog v2 is reviewed, source anchored, and preserves upstream versus MCP bounds", () => {
   const descriptors = descriptorCatalog({ adapterId: ADAPTER_ID });
-  assert.deepEqual(descriptors.map((descriptor) => descriptor.canonicalName), [
-    "image_width", "image_height", "detail_level", "camera", "target", "camera_top",
-    "camera_rotation", "camera_distance_to_target", "fov", "perspective_type",
+  assert.equal(CATALOG_VERSION, 2);
+  assert.ok(descriptors.length >= 50);
+  assert.deepEqual(descriptorCatalog({ adapterId: ADAPTER_ID, category: "render-quality" }).map((item) => item.canonicalName), [
+    "detail_level", "DE_factor", "ambient_occlusion_quality", "ambient_occlusion_enabled",
+    "raytraced_reflections", "reflections_max",
   ]);
+  assert.equal(descriptorCatalog({ adapterId: ADAPTER_ID, category: "camera" }).length, 7);
+  assert.equal(descriptorCatalog({ adapterId: ADAPTER_ID, category: "light" }).length, 25);
+  assert.equal(descriptorCatalog({ adapterId: ADAPTER_ID, category: "material" }).length, 15);
+  assert.deepEqual(descriptorCatalog({ adapterId: ADAPTER_ID, formula: "mandelbox", category: "formula-parameter" }), []);
+  assert.equal(descriptorCatalog({ adapterId: ADAPTER_ID, formula: "mandelbulb", category: "formula-parameter" })[0]?.canonicalName, "power");
   for (const descriptor of descriptors) {
-    assert.equal(descriptor.section, "main_parameters");
-    assert.equal(descriptor.sourceAnchors[0]?.path, "mandelbulber2/src/initparameters.cpp");
-    assert.equal(descriptor.mutability, descriptor.riskTier === "preview" ? "existing-unique-unscripted" : "semantic-camera-only");
+    assert.ok(descriptor.sourceAnchors[0]?.path.startsWith("mandelbulber2/"));
     if (descriptor.mcpBounds !== null && descriptor.upstreamBounds !== null) {
       assert.ok(descriptor.mcpBounds.minimum >= descriptor.upstreamBounds.minimum);
       assert.ok(descriptor.mcpBounds.maximum <= descriptor.upstreamBounds.maximum);
     }
   }
-  assert.deepEqual(
-    descriptorCatalog({ adapterId: ADAPTER_ID, category: "render-quality" }).map((item) => item.canonicalName),
-    ["detail_level"],
-  );
-  assert.equal(descriptorCatalog({ adapterId: ADAPTER_ID, category: "camera" }).length, 7);
 });

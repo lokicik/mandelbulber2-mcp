@@ -9,7 +9,7 @@ import { FilesystemPolicy } from "../src/fs-policy.js";
 import { SceneControlStore } from "../src/scene-control.js";
 import { SceneStore } from "../src/scene-store.js";
 
-const template = "# Mandelbulber settings file\n# version 2.34\n# only modified parameters\n[main_parameters]\ndetail_level 2,0;\nimage_width 800;\nimage_height 600;\n[fractal_1]\npower 8;\n";
+const template = "# Mandelbulber settings file\n# version 2.34\n# only modified parameters\n[main_parameters]\ndetail_level 2,0;\nimage_width 800;\nimage_height 600;\nDE_factor 1;\nambient_occlusion_quality 4;\nambient_occlusion_enabled false;\nraytraced_reflections false;\nreflections_max 5;\n[fractal_1]\npower 8;\n";
 
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), "mandelbulber-scene-control-"));
@@ -96,5 +96,28 @@ test("scene_patch retains the image-dimension pairing and preview-pixel policy",
       edits: [{ name: "image_width", value: 512 }, { name: "image_height", value: 512 }],
     });
     assert.equal(paired.revision, 1);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("scene_patch applies reviewed typed render-quality controls", async () => {
+  const { root, policy, scenes, control } = await fixture();
+  try {
+    const clone = await scenes.clone("templates/locale.fract", "quality");
+    const patched = await control.patch({
+      adapterId: ADAPTER_ID, scenePath: clone.scene.logicalPath, expectedSha256: clone.scene.sha256, expectedRevision: 0,
+      edits: [
+        { name: "DE_factor", value: 0.5 }, { name: "ambient_occlusion_quality", value: 6 },
+        { name: "ambient_occlusion_enabled", value: true }, { name: "raytraced_reflections", value: true },
+        { name: "reflections_max", value: 3 },
+      ],
+    });
+    const text = await readFile(policy.managedPath(clone.scene.logicalPath), "utf8");
+    assert.match(text, /DE_factor 0\.5;/); assert.match(text, /ambient_occlusion_enabled true;/);
+    assert.match(text, /raytraced_reflections true;/); assert.match(text, /reflections_max 3;/);
+    assert.equal(patched.edits.length, 5); assert.equal(patched.revision, 1);
+    await assert.rejects(control.patch({
+      adapterId: ADAPTER_ID, scenePath: clone.scene.logicalPath, expectedSha256: patched.scene.sha256, expectedRevision: 1,
+      edits: [{ name: "reflections_max", value: 11 }],
+    }), /PATCH_INVALID_VALUE/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

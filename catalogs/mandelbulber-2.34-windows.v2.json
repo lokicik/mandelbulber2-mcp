@@ -1,0 +1,1885 @@
+{
+    "catalogVersion":  2,
+    "adapterId":  "mandelbulber-2.34-windows",
+    "sourceTag":  "2.34",
+    "sourceCommit":  "109fd69ae62f81ef199575d201a7f381fa5a5744",
+    "reviewedAt":  "2026-07-22",
+    "descriptors":  [
+                        {
+                            "canonicalName":  "image_width",
+                            "category":  "image-dimensions",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "integer",
+                            "default":  800,
+                            "upstreamBounds":  {
+                                                   "minimum":  5,
+                                                   "maximum":  65535
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  5,
+                                              "maximum":  512
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "preview",
+                            "mutability":  "existing-unique-unscripted",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  63
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "image_height",
+                            "category":  "image-dimensions",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "integer",
+                            "default":  600,
+                            "upstreamBounds":  {
+                                                   "minimum":  5,
+                                                   "maximum":  65535
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  5,
+                                              "maximum":  512
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "preview",
+                            "mutability":  "existing-unique-unscripted",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  64
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "detail_level",
+                            "category":  "render-quality",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  1,
+                            "upstreamBounds":  {
+                                                   "minimum":  1E-08,
+                                                   "maximum":  100000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0.01,
+                                              "maximum":  2
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "preview",
+                            "mutability":  "existing-unique-unscripted",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  179
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "DE_factor",
+                            "category":  "render-quality",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  1,
+                            "upstreamBounds":  {
+                                                   "minimum":  1E-15,
+                                                   "maximum":  1000000000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0.01,
+                                              "maximum":  10
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "existing-unique-unscripted",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  185
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "ambient_occlusion_quality",
+                            "category":  "render-quality",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "integer",
+                            "default":  4,
+                            "upstreamBounds":  {
+                                                   "minimum":  1,
+                                                   "maximum":  10
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  1,
+                                              "maximum":  10
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "existing-unique-unscripted",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  260
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "ambient_occlusion_enabled",
+                            "category":  "render-quality",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  false,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "existing-unique-unscripted",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  262
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "raytraced_reflections",
+                            "category":  "render-quality",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  false,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "existing-unique-unscripted",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  282
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "reflections_max",
+                            "category":  "render-quality",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "integer",
+                            "default":  5,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  1000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  10
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "existing-unique-unscripted",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  283
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "camera",
+                            "category":  "camera",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "vector3",
+                            "default":  [
+                                            3,
+                                            -6,
+                                            2
+                                        ],
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "vector3-locale",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-camera-only",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  112
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "target",
+                            "category":  "camera",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "vector3",
+                            "default":  [
+                                            0,
+                                            0,
+                                            0
+                                        ],
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "vector3-locale",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-camera-only",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  113
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "camera_top",
+                            "category":  "camera",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "vector3",
+                            "default":  [
+                                            -0.1277753,
+                                            0.2555506,
+                                            0.958314
+                                        ],
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "vector3-locale",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-camera-only",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  115
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "camera_rotation",
+                            "category":  "camera",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "vector3",
+                            "default":  [
+                                            26.565,
+                                            -16.60154,
+                                            0
+                                        ],
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "vector3-locale",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-camera-only",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  117
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "camera_distance_to_target",
+                            "category":  "camera",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  7,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  1000000000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  1E-09,
+                                              "maximum":  1000000000000
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-camera-only",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  118
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "fov",
+                            "category":  "camera",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  53.13,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  720
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0.1,
+                                              "maximum":  179
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-camera-only",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  119
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "perspective_type",
+                            "category":  "camera",
+                            "owner":  "main",
+                            "section":  "main_parameters",
+                            "type":  "enum",
+                            "default":  "three_point",
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  3
+                                               },
+                            "mcpBounds":  null,
+                            "enumValues":  [
+                                               "three_point",
+                                               "fish_eye",
+                                               "equirectangular",
+                                               "fish_eye_cut"
+                                           ],
+                            "serialization":  "enum-name",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-camera-only",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  120
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.is_defined",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  false,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1914
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.name",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "string",
+                            "default":  "Light #{id}",
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "plain-string",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1916
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.enabled",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  false,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1918
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.cast_shadows",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  true,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1919
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.penetrating",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  true,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1920
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.relative_position",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  false,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1922
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.volumetric",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  false,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1925
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.cone_angle",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  10,
+                            "upstreamBounds":  {
+                                                   "minimum":  1E-15,
+                                                   "maximum":  180
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0.1,
+                                              "maximum":  180
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1927
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.cone_soft_angle",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  1,
+                            "upstreamBounds":  {
+                                                   "minimum":  1E-15,
+                                                   "maximum":  180
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0.1,
+                                              "maximum":  180
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1929
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.intensity",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  1,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  10000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  100
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1931
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.visibility",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  1,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  10000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  100
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1932
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.volumetric_visibility",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  1,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  10000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  100
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1934
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.size",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  0.5,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  10000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  1000
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1935
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.soft_shadow_cone",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  1,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  10000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  180
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1937
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.contour_sharpness",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  1,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  10000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  100
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1939
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.position",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "vector3",
+                            "default":  [
+                                            0,
+                                            0,
+                                            0
+                                        ],
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "vector3-locale",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1940
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.rotation",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "vector3",
+                            "default":  [
+                                            0,
+                                            0,
+                                            0
+                                        ],
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "vector3-locale",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1942
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.use_target_point",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  false,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1946
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.target",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "vector3",
+                            "default":  [
+                                            0,
+                                            0,
+                                            0
+                                        ],
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "vector3-locale",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1947
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.color",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "rgb",
+                            "default":  [
+                                            65535,
+                                            65535,
+                                            65535
+                                        ],
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  65535
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  65535
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "rgb-decimal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1961
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.type",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "enum",
+                            "default":  "point",
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  4
+                                               },
+                            "mcpBounds":  null,
+                            "enumValues":  [
+                                               "directional",
+                                               "point",
+                                               "spot",
+                                               "projection",
+                                               "beam"
+                                           ],
+                            "serialization":  "enum-name",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1963
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.decayFunction",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "enum",
+                            "default":  "1/r2",
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  2
+                                               },
+                            "mcpBounds":  null,
+                            "enumValues":  [
+                                               "1/r",
+                                               "1/r2",
+                                               "1/r3"
+                                           ],
+                            "serialization":  "enum-name",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1967
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.repeat_texture",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  false,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1974
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.projection_horizonal_angle",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  60,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  179.9
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  179.9
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1975
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "light.projection_vertical_angle",
+                            "category":  "light",
+                            "owner":  "light-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  60,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  179.9
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  179.9
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-light",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitLightParams",
+                                                      "line":  1977
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "light-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.fresnel_reflectance",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  false,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1649
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.luminosity",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  0,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  1000000000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  100
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1663
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.metallic",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "boolean",
+                            "default":  true,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  null,
+                            "enumValues":  null,
+                            "serialization":  "boolean-literal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1666
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.reflectance",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  0,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  1000000000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  1
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1737
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.shading",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  1,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  1000000000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  10
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1745
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.specular_color",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "rgb",
+                            "default":  [
+                                            65535,
+                                            65535,
+                                            65535
+                                        ],
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  65535
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  65535
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "rgb-decimal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1746
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.specular_width",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  0.05,
+                            "upstreamBounds":  {
+                                                   "minimum":  1E-10,
+                                                   "maximum":  1000000000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0.0001,
+                                              "maximum":  10
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1757
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.specular",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  5,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  1000000000000000
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  100
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1758
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.surface_color",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "rgb",
+                            "default":  [
+                                            50000,
+                                            50000,
+                                            50000
+                                        ],
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  65535
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  65535
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "rgb-decimal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1761
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.surface_roughness",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  0.01,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  1
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  1
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1764
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.transparency_color",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "rgb",
+                            "default":  [
+                                            65535,
+                                            65535,
+                                            65535
+                                        ],
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  65535
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  65535
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "rgb-decimal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1778
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.transparency_index_of_refraction",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  1.5,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  100
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  1,
+                                              "maximum":  4
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1780
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.transparency_interior_color",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "rgb",
+                            "default":  [
+                                            65535,
+                                            65535,
+                                            65535
+                                        ],
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  65535
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  65535
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "rgb-decimal",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1782
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.transparency_of_interior",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  1,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  1
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  1
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1784
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "material.transparency_of_surface",
+                            "category":  "material",
+                            "owner":  "material-family",
+                            "section":  "main_parameters",
+                            "type":  "number",
+                            "default":  0,
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  1
+                                               },
+                            "mcpBounds":  {
+                                              "minimum":  0,
+                                              "maximum":  1
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  "all",
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-material",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitMaterialParams",
+                                                      "line":  1786
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "material-defaults-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "formula",
+                            "category":  "formula-stack",
+                            "owner":  "fractal-slot",
+                            "section":  "main_parameters",
+                            "type":  "enum",
+                            "default":  "mandelbulb",
+                            "upstreamBounds":  {
+                                                   "minimum":  0,
+                                                   "maximum":  2147483647
+                                               },
+                            "mcpBounds":  null,
+                            "enumValues":  [
+                                               "mandelbulb",
+                                               "mandelbox",
+                                               "menger_sponge"
+                                           ],
+                            "serialization":  "integer-code",
+                            "formulaApplicability":  [
+                                                         "mandelbulb",
+                                                         "mandelbox",
+                                                         "menger_sponge"
+                                                     ],
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-formula",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/formula/definition/all_fractal_list_enums.hpp",
+                                                      "symbol":  "enumFractalFormula",
+                                                      "line":  45
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "formula-family-2.34"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        },
+                        {
+                            "canonicalName":  "power",
+                            "category":  "formula-parameter",
+                            "owner":  "fractal-slot",
+                            "section":  "fractal_{slot}",
+                            "type":  "number",
+                            "default":  9,
+                            "upstreamBounds":  null,
+                            "mcpBounds":  {
+                                              "minimum":  1,
+                                              "maximum":  16
+                                          },
+                            "enumValues":  null,
+                            "serialization":  "decimal-invariant",
+                            "formulaApplicability":  [
+                                                         "mandelbulb"
+                                                     ],
+                            "riskTier":  "creative",
+                            "mutability":  "semantic-formula",
+                            "sourceAnchors":  [
+                                                  {
+                                                      "path":  "mandelbulber2/src/initparameters.cpp",
+                                                      "symbol":  "InitParams",
+                                                      "line":  724
+                                                  }
+                                              ],
+                            "fixtureIds":  [
+                                               "mandelbulb-power-2"
+                                           ],
+                            "realRenderEvidenceIds":  [
+
+                                                      ]
+                        }
+                    ]
+}

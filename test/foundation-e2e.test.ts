@@ -68,7 +68,7 @@ test("0.2 tools and resources expose only bounded logical workspace data", async
 
     const schema = await client.callTool({ name: "scene_schema", arguments: { category: "render-quality" } });
     assert.equal(schema.isError, false);
-    assert.equal((schema.structuredContent as { schema: { descriptors: unknown[] } }).schema.descriptors.length, 1);
+    assert.equal((schema.structuredContent as { schema: { descriptors: unknown[] } }).schema.descriptors.length, 6);
 
     const typed = await client.callTool({
       name: "scene_get",

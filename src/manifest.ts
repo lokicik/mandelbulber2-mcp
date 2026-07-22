@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ADAPTER_ID, CATALOG_VERSION } from "./adapters.js";
 import { ManagedScenePathSchema, TemplateScenePathSchema } from "./contracts.js";
@@ -11,18 +12,16 @@ const FileIdentitySchema = z.object({
 export const ManifestEditSchema = z.object({
   revision: z.int().positive(),
   timestamp: z.iso.datetime({ offset: true }),
-  section: z.literal("main_parameters"),
-  name: z.enum([
-    "detail_level", "image_width", "image_height",
-    "camera", "target", "camera_top", "camera_rotation",
-    "camera_distance_to_target", "fov", "perspective_type",
-  ]),
-  before: z.string(),
-  after: z.string(),
+  operation: z.enum(["replace", "insert", "remove"]).default("replace"),
+  section: z.string().regex(/^(?:main_parameters|fractal_[1-9])$/),
+  name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(128),
+  before: z.string().max(64 * 1024),
+  after: z.string().max(64 * 1024),
   previousSha256: Sha256Schema,
   newSha256: Sha256Schema,
+  previousJournalHash: Sha256Schema.nullable().optional(),
+  journalHash: Sha256Schema.optional(),
 }).strict();
-
 const ManifestCoreSchema = z.object({
   workspaceId: z.uuid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -65,7 +64,7 @@ export const ManifestArtifactSchema = z.object({
 export const WorkspaceManifestV2Schema = ManifestCoreSchema.extend({
   manifestVersion: z.literal(2),
   adapterId: z.literal(ADAPTER_ID),
-  catalogVersion: z.literal(CATALOG_VERSION),
+  catalogVersion: z.union([z.literal(1), z.literal(CATALOG_VERSION)]),
   capabilityProfile: z.literal("preview"),
   lifecycle: z.object({
     state: z.enum(["active", "archived", "quarantined"]),
@@ -87,6 +86,34 @@ export type WorkspaceManifest = z.infer<typeof WorkspaceManifestSchema>;
 export type ManifestEdit = z.infer<typeof ManifestEditSchema>;
 export type ManifestArtifact = z.infer<typeof ManifestArtifactSchema>;
 
+export type JournalEditInput = Omit<ManifestEdit, "previousJournalHash" | "journalHash">;
+
+function journalHash(edit: JournalEditInput, previousJournalHash: string | null): string {
+  return createHash("sha256").update(JSON.stringify({
+    revision: edit.revision, timestamp: edit.timestamp, operation: edit.operation,
+    section: edit.section, name: edit.name, before: edit.before, after: edit.after,
+    previousSha256: edit.previousSha256, newSha256: edit.newSha256, previousJournalHash,
+  })).digest("hex");
+}
+
+export function appendJournalEdits(existing: readonly ManifestEdit[], additions: readonly JournalEditInput[]): ManifestEdit[] {
+  const result = [...existing];
+  let previous = result.at(-1)?.journalHash ?? null;
+  for (const addition of additions) {
+    const next = ManifestEditSchema.parse({ ...addition, previousJournalHash: previous, journalHash: journalHash(addition, previous) });
+    result.push(next); previous = next.journalHash ?? null;
+  }
+  return result;
+}
+
+function verifyJournal(manifest: WorkspaceManifest): void {
+  if (manifest.manifestVersion !== 2 || manifest.catalogVersion !== CATALOG_VERSION) return;
+  let previous: string | null = null;
+  for (const edit of manifest.edits) {
+    if (edit.previousJournalHash !== previous || edit.journalHash !== journalHash(edit, previous)) throw new Error("The workspace revision journal is invalid.");
+    previous = edit.journalHash;
+  }
+}
 export function createManifest(input: {
   workspaceId: string;
   templatePath: string;
@@ -119,6 +146,11 @@ export function requireManifestV2(manifest: WorkspaceManifest): WorkspaceManifes
   return manifest;
 }
 
+export function requireCatalogV2(manifest: WorkspaceManifest): WorkspaceManifestV2 {
+  const current = requireManifestV2(manifest);
+  if (current.catalogVersion !== CATALOG_VERSION) throw new Error("WORKSPACE_UPGRADE_REQUIRED");
+  return current;
+}
 function manifestPath(workspaceId: string): string {
   return `workspaces/${workspaceId}/manifest.json`;
 }
@@ -138,7 +170,9 @@ export async function replaceManifest(policy: FilesystemPolicy, manifest: Worksp
 export async function readManifest(policy: FilesystemPolicy, workspaceId: string): Promise<WorkspaceManifest> {
   const admitted = await policy.readManaged(manifestPath(workspaceId));
   try {
-    return WorkspaceManifestSchema.parse(JSON.parse(admitted.bytes.toString("utf8")));
+    const manifest = WorkspaceManifestSchema.parse(JSON.parse(admitted.bytes.toString("utf8")));
+    verifyJournal(manifest);
+    return manifest;
   } catch {
     throw new Error("The workspace manifest is invalid.");
   }
