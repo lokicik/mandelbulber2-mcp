@@ -8,6 +8,7 @@ import { DIAGNOSTIC_CODES, POLICY, type BaseResult, type Diagnostic, type ToolNa
 import { createDiagnostic, internalFailureDiagnostic } from "./diagnostics.js";
 import {
   PublicRenderJobSchema,
+  RenderSubmitInputSchema,
   RenderCancelOutputSchema,
   RenderStatusOutputSchema,
   RenderSubmitOutputSchema,
@@ -29,7 +30,7 @@ type StatusOutput = z.infer<typeof RenderStatusOutputSchema>;
 type CancelOutput = z.infer<typeof RenderCancelOutputSchema>;
 
 const SAFE_MESSAGES: Partial<Record<(typeof DIAGNOSTIC_CODES)[number], string>> = {
-  POLICY_UNSUPPORTED_CAPABILITY: "The administrator capability ceiling does not allow persistent render jobs.",
+  POLICY_UNSUPPORTED_CAPABILITY: "The administrator configuration does not allow the selected render class.",
   PATCH_STALE_HASH: "The submitted scene hash is stale.",
   WORKSPACE_STALE_REVISION: "The submitted workspace revision is stale.",
   VALIDATION_UNAPPROVED_DELTA: "The submitted scene no longer matches approved provenance.",
@@ -67,10 +68,10 @@ function publicJob(record: RenderJobRecord): PublicRenderJob {
   return PublicRenderJobSchema.parse(value);
 }
 
-function requestHash(input: RenderSubmitInput): string {
+function requestHash(input: z.output<typeof RenderSubmitInputSchema>): string {
   return createHash("sha256").update(JSON.stringify([
     input.adapterId, input.scenePath, input.expectedSha256, input.expectedRevision,
-    input.width, input.height, input.outputName,
+    input.renderClass, input.width, input.height, input.outputName,
   ])).digest("hex");
 }
 function processForJob(process: NonNullable<Awaited<ReturnType<ToolService["render"]>>["process"]>) {
@@ -92,7 +93,9 @@ export class JobService {
   private readonly pidWrites = new Map<string, Promise<void>>();
   private readonly jobTails = new Map<string, Promise<void>>();
   private readonly active = new Map<string, Promise<void>>();
+  private readonly activeClasses = new Map<string, "preview" | "production">();
   private draining = false;
+  private rescheduleRequested = false;
   private shuttingDown = false;
 
   private constructor(
@@ -137,9 +140,10 @@ export class JobService {
     await this.audit.write(record);
   }
 
-  async submit(input: RenderSubmitInput): Promise<SubmitOutput> {
+  async submit(rawInput: RenderSubmitInput): Promise<SubmitOutput> {
     return this.execute("render_submit", async (operationId) => {
-      this.requireProduction();
+      const input = RenderSubmitInputSchema.parse(rawInput);
+      this.requireRenderClass(input);
       if (this.shuttingDown) throw new Error("POLICY_BUSY");
       if (this.config.executableSha256 === undefined) throw new Error("EXECUTABLE_UNAVAILABLE");
       const admitted = await this.renderService.scenes.requireProvenance(input.scenePath, input.expectedSha256);
@@ -177,11 +181,11 @@ export class JobService {
         state: "queued",
         progress: { phase: "queued", percent: 0 },
         adapterId: ADAPTER_ID,
-        capabilityProfile: "production",
+        capabilityProfile: input.renderClass,
         scene: { path: input.scenePath, sha256: input.expectedSha256, revision: input.expectedRevision },
         request: {
-          width: input.width, height: input.height, outputName: input.outputName,
-          format: "png", timeoutMs: POLICY.renderTimeoutMs,
+          renderClass: input.renderClass, width: input.width, height: input.height, outputName: input.outputName,
+          format: "png", timeoutMs: input.renderClass === "production" ? this.config.productionLimits?.timeoutMs ?? 600_000 : POLICY.renderTimeoutMs,
         },
         createdAt: new Date().toISOString(),
         cancellationRequested: false,
@@ -278,36 +282,51 @@ export class JobService {
       ]));
   }
 
-  private requireProduction(): void {
-    if (!profileAllows(this.config.capabilityProfile ?? "preview", "production")) {
+  private requireRenderClass(input: z.output<typeof RenderSubmitInputSchema>): void {
+    if (input.renderClass === "preview") return;
+    const limits = this.config.productionLimits;
+    if (!profileAllows(this.config.capabilityProfile ?? "preview", "production") || !this.config.productionEnabled ||
+        !this.config.dedicatedAccountConfirmed || this.config.supervisor === undefined || limits === undefined) {
       throw new Error("POLICY_UNSUPPORTED_CAPABILITY");
     }
+    if (input.width > limits.maxDimension || input.height > limits.maxDimension || input.width * input.height > limits.maxPixels) {
+      throw new Error("POLICY_QUOTA_EXCEEDED");
+    }
   }
-
   private schedule(): void {
-    if (this.draining || this.shuttingDown) return;
+    if (this.shuttingDown) return;
+    if (this.draining) {
+      this.rescheduleRequested = true;
+      return;
+    }
     this.draining = true;
     queueMicrotask(() => { void this.drain().catch(() => undefined); });
   }
 
   private async drain(): Promise<void> {
     try {
-      while (!this.shuttingDown && this.active.size < POLICY.renderConcurrency && this.queue.length > 0) {
-        const jobId = this.queue.shift();
-        if (jobId === undefined) break;
+      const concurrency = this.config.productionEnabled ? this.config.productionLimits?.renderConcurrency ?? 1 : 1;
+      while (!this.shuttingDown && this.active.size < concurrency && this.queue.length > 0) {
+        let selected = -1; let renderClass: "preview" | "production" = "preview";
+        for (let index = 0; index < this.queue.length; index += 1) {
+          const candidate = await this.store.read(this.queue[index] as string);
+          if (candidate.request.renderClass === "production" && [...this.activeClasses.values()].includes("production")) continue;
+          selected = index; renderClass = candidate.request.renderClass; break;
+        }
+        if (selected < 0) break;
+        const [jobId] = this.queue.splice(selected, 1); if (jobId === undefined) break;
         const work = this.runOne(jobId).finally(() => {
-          this.active.delete(jobId);
-          this.controllers.delete(jobId);
+          this.active.delete(jobId); this.activeClasses.delete(jobId); this.schedule();
         });
-        this.active.set(jobId, work);
-        await work;
+        this.active.set(jobId, work); this.activeClasses.set(jobId, renderClass);
       }
     } finally {
       this.draining = false;
-      if (!this.shuttingDown && this.queue.length > 0) this.schedule();
+      const reschedule = this.rescheduleRequested;
+      this.rescheduleRequested = false;
+      if (!this.shuttingDown && this.queue.length > 0 && (reschedule || this.active.size === 0)) this.schedule();
     }
   }
-
   private async runOne(jobId: string): Promise<void> {
     const started = await this.withJobLock(jobId, async () => {
       let current = await this.store.read(jobId);
@@ -345,7 +364,12 @@ export class JobService {
         void pidWrite.finally(() => {
           if (this.pidWrites.get(jobId) === pidWrite) this.pidWrites.delete(jobId);
         }).catch(() => undefined);
-      }, false);
+      }, false, record.request.renderClass === "production" ? {
+        timeoutMs: record.request.timeoutMs,
+        maxPngBytes: this.config.productionLimits?.maxPngBytes ?? 256 * 1024 * 1024,
+        memoryBytes: this.config.productionLimits?.memoryBytes ?? 4 * 1024 * 1024 * 1024,
+        activeProcessLimit: this.config.productionLimits?.processLimit ?? 4,
+      } : undefined);
       await pidPersistence;
       await this.withJobLock(jobId, async () => {
         const current = await this.store.read(jobId);
@@ -439,6 +463,9 @@ export class JobService {
         await this.store.replace(record);
 
       });
+    } finally {
+      this.controllers.delete(jobId);
+      this.pidWrites.delete(jobId);
     }
   }
   private async reconcileTransactions(): Promise<void> {
@@ -453,7 +480,7 @@ export class JobService {
           if (file.sha256 !== artifact.sha256 || file.bytes.length !== artifact.sizeBytes) {
             throw new Error("JOB_TRANSACTION_FAILED");
           }
-          if (artifact.kind === "image") verifyPng(file, record.request.width, record.request.height);
+          if (artifact.kind === "image") verifyPng(file, record.request.width, record.request.height, record.request.renderClass === "production" ? this.config.productionLimits?.maxPngBytes ?? 256 * 1024 * 1024 : POLICY.maxPngBytes);
         }
         const admitted = await withWorkspaceLock(transaction.workspaceId, () =>
           this.renderService.foundation.recordPreparedArtifacts(transaction.artifacts));
@@ -505,7 +532,7 @@ export class JobService {
         });
         await this.store.replace(record);
       } else if (record.state === "queued") {
-        if (profileAllows(this.config.capabilityProfile ?? "preview", "production")) this.queue.push(record.jobId);
+        if (record.request.renderClass === "preview" || (profileAllows(this.config.capabilityProfile ?? "preview", "production") && this.config.productionEnabled)) this.queue.push(record.jobId);
         else {
           record = RenderJobRecordSchema.parse({
             ...record, state: "failed", progress: { phase: "failed", percent: 100 },

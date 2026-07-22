@@ -10,9 +10,9 @@ export interface VerifiedPng {
   readonly height: number;
 }
 
-export function verifyPng(file: AdmittedFile, expectedWidth: number, expectedHeight: number): VerifiedPng {
+export function verifyPng(file: AdmittedFile, expectedWidth: number, expectedHeight: number, maxBytes = POLICY.maxPngBytes): VerifiedPng {
   const bytes = file.bytes;
-  if (bytes.length === 0 || bytes.length > POLICY.maxPngBytes || bytes.length < 33) {
+  if (bytes.length === 0 || bytes.length > maxBytes || bytes.length < 33) {
     throw new Error("ARTIFACT_INVALID_PNG");
   }
   if (!bytes.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error("ARTIFACT_INVALID_PNG");

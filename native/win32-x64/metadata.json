@@ -1,6 +1,6 @@
 {
-  "protocolVersion": 1,
-  "platform": "win32-x64",
-  "sha256": "23ab461809cfc3a24453137fb20f3a3cca10896aec030437daf20471c432d2c4",
-  "authenticodeStatus": "development-unsigned"
+    "protocolVersion":  1,
+    "platform":  "win32-x64",
+    "sha256":  "4867b491d67886a78a4f22a6c508fe03e5e4eba4f29af44bcd26b919a28eefbf",
+    "authenticodeStatus":  "development-unsigned"
 }

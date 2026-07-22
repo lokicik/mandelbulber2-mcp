@@ -155,3 +155,46 @@ test("validates the administrator capability profile", () => {
     (error: unknown) => error instanceof ConfigurationError && error.code === "CONFIG_INVALID_PROFILE",
   );
 });
+test("production rendering is disabled by default and uses bounded defaults", () => {
+  const config = loadConfigFromEnvironment(baseEnvironment());
+  assert.equal(config.productionEnabled, false);
+  assert.equal(config.dedicatedAccountConfirmed, false);
+  assert.deepEqual(config.productionLimits, {
+    maxDimension: 2048, maxPixels: 4_194_304, timeoutMs: 600_000,
+    maxPngBytes: 256 * 1024 * 1024, memoryBytes: 4 * 1024 * 1024 * 1024,
+    processLimit: 4, renderConcurrency: 1, workRootQuotaBytes: 10 * 1024 * 1024 * 1024,
+  });
+});
+
+test("production enablement requires explicit profile, executable, supervisor, and account confirmation", () => {
+  const complete = {
+    ...baseEnvironment(),
+    [CONFIG_ENV.capabilityProfile]: "production",
+    [CONFIG_ENV.productionEnabled]: "true",
+    [CONFIG_ENV.dedicatedAccountConfirmed]: "true",
+    [CONFIG_ENV.executableRoot]: absolute("install"),
+    [CONFIG_ENV.executable]: absolute("install", "mandelbulber2.exe"),
+    [CONFIG_ENV.executableSha256]: "a".repeat(64),
+    [CONFIG_ENV.supervisor]: absolute("native", "mandelbulber-supervisor.exe"),
+    [CONFIG_ENV.supervisorSha256]: "b".repeat(64),
+    [CONFIG_ENV.productionMaxDimension]: "1024",
+    [CONFIG_ENV.productionMaxPixels]: "1048576",
+    [CONFIG_ENV.productionTimeoutMs]: "300000",
+  };
+  const config = loadConfigFromEnvironment(complete);
+  assert.equal(config.productionEnabled, true);
+  assert.equal(config.productionLimits?.maxDimension, 1024);
+  assert.equal(config.productionLimits?.timeoutMs, 300_000);
+  assert.throws(
+    () => loadConfigFromEnvironment({ ...complete, [CONFIG_ENV.dedicatedAccountConfirmed]: "false" }),
+    (error: unknown) => error instanceof ConfigurationError && error.code === "CONFIG_INVALID_PROFILE",
+  );
+  assert.throws(
+    () => loadConfigFromEnvironment({ ...complete, [CONFIG_ENV.productionMaxDimension]: "4097" }),
+    (error: unknown) => error instanceof ConfigurationError && error.code === "CONFIG_INVALID_LIMIT",
+  );
+  assert.throws(
+    () => loadConfigFromEnvironment({ ...complete, [CONFIG_ENV.productionMemoryBytes]: String(8 * 1024 * 1024 * 1024 + 1) }),
+    (error: unknown) => error instanceof ConfigurationError && error.code === "CONFIG_INVALID_LIMIT",
+  );
+});

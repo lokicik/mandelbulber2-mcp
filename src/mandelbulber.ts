@@ -20,6 +20,10 @@ export interface ProbeResult {
   readonly admissionError: "EXECUTABLE_UNAVAILABLE" | "EXECUTABLE_IDENTITY_CHANGED" | undefined;
 }
 
+export interface RenderExecutionPolicy {
+  readonly timeoutMs: number; readonly maxPngBytes: number;
+  readonly memoryBytes: number; readonly activeProcessLimit: number;
+}
 export interface RenderResult {
   readonly process: ProcessResult;
   readonly artifactFile: Awaited<ReturnType<FilesystemPolicy["readManaged"]>> | undefined;
@@ -98,6 +102,19 @@ async function admitSupervisor(config: ServerConfig): Promise<SupervisorAdmissio
   return { path: resolved, sha256 };
 }
 
+async function verifyProductionHost(config: ServerConfig, supervisor: SupervisorAdmission): Promise<void> {
+  const result = await runProcess({
+    command: supervisor.path,
+    args: ["--self-check", config.workRoot],
+    cwd: path.dirname(supervisor.path),
+    env: isolatedEnvironment(config.workRoot),
+    timeoutMs: 5_000,
+  });
+  const expected = "SUPERVISOR_SELF_CHECK 1 elevated=0 filesystem=NTFS reparse=0";
+  if (!result.started || result.timedOut || result.exitCode !== 0 || result.stdout.trim() !== expected || result.stderr.length !== 0 || result.stdoutTruncated || result.stderrTruncated) {
+    throw new Error("SUPERVISOR_HOST_UNSAFE");
+  }
+}
 async function prepareProfile(profilePath: string): Promise<void> {
   await mkdir(path.join(profilePath, "AppData", "Roaming"), { recursive: true, mode: 0o700 });
   await mkdir(path.join(profilePath, "AppData", "Local"), { recursive: true, mode: 0o700 });
@@ -121,7 +138,7 @@ function isolatedEnvironment(profilePath: string): NodeJS.ProcessEnv {
 }
 
 export class MandelbulberRuntime {
-  private renderActive = false;
+  private renderActive = 0;
 
   constructor(
     readonly config: ServerConfig,
@@ -164,14 +181,19 @@ export class MandelbulberRuntime {
   }
 
   async render(input: {
-    workspaceId: string; sceneAbsolutePath: string; width: number; height: number; outputName: string; signal?: AbortSignal; onSpawn?: (pid: number) => void;
+    workspaceId: string; sceneAbsolutePath: string; width: number; height: number; outputName: string; signal?: AbortSignal; onSpawn?: (pid: number) => void; executionPolicy?: RenderExecutionPolicy;
   }): Promise<RenderResult> {
-    if (this.renderActive) throw new Error("POLICY_BUSY");
-    this.renderActive = true;
+    const concurrency = this.config.productionEnabled ? this.config.productionLimits?.renderConcurrency ?? 1 : 1;
+    if (this.renderActive >= concurrency) throw new Error("POLICY_BUSY");
+    this.renderActive += 1;
     try {
       const admission = await admitExecutable(this.config);
       const probe = await this.probe();
       const supervisor = await admitSupervisor(this.config);
+      if (input.executionPolicy !== undefined) {
+        if (supervisor === undefined) throw new Error("SUPERVISOR_UNAVAILABLE");
+        await verifyProductionHost(this.config, supervisor);
+      }
       if (!probe.versionMatched) throw new Error("EXECUTABLE_VERSION_MISMATCH");
       const outputLogicalPath = `workspaces/${input.workspaceId}/output/${input.outputName}.png`;
       const logLogicalPath = `workspaces/${input.workspaceId}/output/${input.outputName}.log`;
@@ -179,7 +201,8 @@ export class MandelbulberRuntime {
       const logAbsolutePath = this.policy.managedPath(logLogicalPath);
       const before = new Set(await this.policy.listWorkspaceOutput(input.workspaceId));
       if (before.has(`${input.outputName}.png`) || before.has(`${input.outputName}.log`)) throw new Error("ARTIFACT_UNEXPECTED_FILE");
-      await this.policy.assertWorkspaceQuota(POLICY.maxPngBytes + POLICY.maxCaptureBytes);
+      const limits = input.executionPolicy ?? { timeoutMs: POLICY.renderTimeoutMs, maxPngBytes: POLICY.maxPngBytes, memoryBytes: 4 * 1024 * 1024 * 1024, activeProcessLimit: 4 };
+      await this.policy.assertWorkspaceQuota(limits.maxPngBytes + POLICY.maxCaptureBytes);
       const profilePath = this.policy.managedPath(`workspaces/${input.workspaceId}/profile`);
       await prepareProfile(profilePath);
       const result = await this.execute({
@@ -190,11 +213,11 @@ export class MandelbulberRuntime {
         ],
         cwd: path.dirname(admission.path),
         env: isolatedEnvironment(profilePath),
-        timeoutMs: POLICY.renderTimeoutMs,
+        timeoutMs: limits.timeoutMs,
         ...(input.signal === undefined ? {} : { signal: input.signal }),
         ...(input.onSpawn === undefined ? {} : { onSpawn: input.onSpawn }),
         ...(supervisor === undefined ? {} : {
-          supervisor: { command: supervisor.path, memoryBytes: 4 * 1024 * 1024 * 1024, activeProcessLimit: 4 },
+          supervisor: { command: supervisor.path, memoryBytes: limits.memoryBytes, activeProcessLimit: limits.activeProcessLimit },
         }),
       });
       const after = await this.policy.listWorkspaceOutput(input.workspaceId);
@@ -208,14 +231,14 @@ export class MandelbulberRuntime {
       if (after.includes(`${input.outputName}.png`)) {
         artifactFile = await this.policy.readManaged(outputLogicalPath);
         try {
-          png = verifyPng(artifactFile, input.width, input.height);
+          png = verifyPng(artifactFile, input.width, input.height, limits.maxPngBytes);
         } catch (error) {
           artifactError = error instanceof Error && error.message === "ARTIFACT_DIMENSION_MISMATCH"
             ? "ARTIFACT_DIMENSION_MISMATCH" : "ARTIFACT_INVALID_PNG";
         }
       }
       return { process: result, artifactFile, png, pngLogicalPath: outputLogicalPath, logLogicalPath, logExists, unexpectedFiles, artifactError };
-    } finally { this.renderActive = false; }
+    } finally { this.renderActive -= 1; }
   }
 }
 

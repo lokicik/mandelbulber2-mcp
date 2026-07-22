@@ -15,6 +15,16 @@ export const CONFIG_ENV = {
   supervisor: "MANDELBULBER_SUPERVISOR",
   supervisorSha256: "MANDELBULBER_SUPERVISOR_SHA256",
   jobRetentionDays: "MANDELBULBER_JOB_RETENTION_DAYS",
+  productionEnabled: "MANDELBULBER_PRODUCTION_ENABLED",
+  dedicatedAccountConfirmed: "MANDELBULBER_DEDICATED_ACCOUNT_CONFIRMED",
+  productionMaxDimension: "MANDELBULBER_PRODUCTION_MAX_DIMENSION",
+  productionMaxPixels: "MANDELBULBER_PRODUCTION_MAX_PIXELS",
+  productionTimeoutMs: "MANDELBULBER_PRODUCTION_TIMEOUT_MS",
+  productionMaxPngBytes: "MANDELBULBER_PRODUCTION_MAX_PNG_BYTES",
+  productionMemoryBytes: "MANDELBULBER_PRODUCTION_MEMORY_BYTES",
+  productionProcessLimit: "MANDELBULBER_PRODUCTION_PROCESS_LIMIT",
+  renderConcurrency: "MANDELBULBER_RENDER_CONCURRENCY",
+  workRootQuotaBytes: "MANDELBULBER_WORK_ROOT_QUOTA_BYTES",
 } as const;
 
 export type ConfigurationErrorCode =
@@ -38,6 +48,38 @@ export class ConfigurationError extends Error {
   }
 }
 
+export interface ProductionLimits {
+  readonly maxDimension: number;
+  readonly maxPixels: number;
+  readonly timeoutMs: number;
+  readonly maxPngBytes: number;
+  readonly memoryBytes: number;
+  readonly processLimit: number;
+  readonly renderConcurrency: number;
+  readonly workRootQuotaBytes: number;
+}
+
+export const DEFAULT_PRODUCTION_LIMITS: ProductionLimits = Object.freeze({
+  maxDimension: 2048,
+  maxPixels: 4_194_304,
+  timeoutMs: 600_000,
+  maxPngBytes: 256 * 1024 * 1024,
+  memoryBytes: 4 * 1024 * 1024 * 1024,
+  processLimit: 4,
+  renderConcurrency: 1,
+  workRootQuotaBytes: 10 * 1024 * 1024 * 1024,
+});
+
+export const HARD_PRODUCTION_LIMITS: ProductionLimits = Object.freeze({
+  maxDimension: 4096,
+  maxPixels: 16_777_216,
+  timeoutMs: 3_600_000,
+  maxPngBytes: 256 * 1024 * 1024,
+  memoryBytes: 8 * 1024 * 1024 * 1024,
+  processLimit: 4,
+  renderConcurrency: 2,
+  workRootQuotaBytes: 50 * 1024 * 1024 * 1024,
+});
 export interface ServerConfig {
   readonly executable: string | undefined;
   readonly executableRoot: string | undefined;
@@ -48,6 +90,9 @@ export interface ServerConfig {
   readonly supervisor?: string;
   readonly supervisorSha256?: string;
   readonly jobRetentionDays?: number;
+  readonly productionEnabled?: boolean;
+  readonly dedicatedAccountConfirmed?: boolean;
+  readonly productionLimits?: ProductionLimits;
 }
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -94,6 +139,29 @@ function requireDisjoint(first: string, second: string, firstName: string, secon
   }
 }
 
+function booleanSetting(environment: Environment, name: string, defaultValue = false): boolean {
+  const value = optionalValue(environment, name);
+  if (value === undefined) return defaultValue;
+  if (value !== "true" && value !== "false") {
+    throw new ConfigurationError("CONFIG_INVALID_LIMIT", `${name} must be true or false.`);
+  }
+  return value === "true";
+}
+
+function integerSetting(
+  environment: Environment,
+  name: string,
+  fallback: number,
+  minimum: number,
+  maximum: number,
+): number {
+  const raw = optionalValue(environment, name);
+  const value = raw === undefined ? fallback : Number(raw);
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    throw new ConfigurationError("CONFIG_INVALID_LIMIT", `${name} is outside its supported integer range.`);
+  }
+  return value;
+}
 export function loadConfigFromEnvironment(environment: Environment = process.env): ServerConfig {
   const templateRoot = requireAbsolutePath(
     requiredValue(environment, CONFIG_ENV.templateRoot),
@@ -119,7 +187,42 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
   const supervisorValue = optionalValue(environment, CONFIG_ENV.supervisor);
   const supervisorSha256 = optionalValue(environment, CONFIG_ENV.supervisorSha256)?.toLowerCase();
   const retentionValue = optionalValue(environment, CONFIG_ENV.jobRetentionDays);
-  if ((executableValue === undefined) !== (executableRootValue === undefined)) {
+  const productionEnabled = booleanSetting(environment, CONFIG_ENV.productionEnabled);
+  const dedicatedAccountConfirmed = booleanSetting(environment, CONFIG_ENV.dedicatedAccountConfirmed);
+  const productionLimits: ProductionLimits = Object.freeze({
+    maxDimension: integerSetting(
+      environment, CONFIG_ENV.productionMaxDimension, DEFAULT_PRODUCTION_LIMITS.maxDimension,
+      512, HARD_PRODUCTION_LIMITS.maxDimension,
+    ),
+    maxPixels: integerSetting(
+      environment, CONFIG_ENV.productionMaxPixels, DEFAULT_PRODUCTION_LIMITS.maxPixels,
+      262_144, HARD_PRODUCTION_LIMITS.maxPixels,
+    ),
+    timeoutMs: integerSetting(
+      environment, CONFIG_ENV.productionTimeoutMs, DEFAULT_PRODUCTION_LIMITS.timeoutMs,
+      120_000, HARD_PRODUCTION_LIMITS.timeoutMs,
+    ),
+    maxPngBytes: integerSetting(
+      environment, CONFIG_ENV.productionMaxPngBytes, DEFAULT_PRODUCTION_LIMITS.maxPngBytes,
+      64 * 1024 * 1024, HARD_PRODUCTION_LIMITS.maxPngBytes,
+    ),
+    memoryBytes: integerSetting(
+      environment, CONFIG_ENV.productionMemoryBytes, DEFAULT_PRODUCTION_LIMITS.memoryBytes,
+      512 * 1024 * 1024, HARD_PRODUCTION_LIMITS.memoryBytes,
+    ),
+    processLimit: integerSetting(
+      environment, CONFIG_ENV.productionProcessLimit, DEFAULT_PRODUCTION_LIMITS.processLimit,
+      1, HARD_PRODUCTION_LIMITS.processLimit,
+    ),
+    renderConcurrency: integerSetting(
+      environment, CONFIG_ENV.renderConcurrency, DEFAULT_PRODUCTION_LIMITS.renderConcurrency,
+      1, HARD_PRODUCTION_LIMITS.renderConcurrency,
+    ),
+    workRootQuotaBytes: integerSetting(
+      environment, CONFIG_ENV.workRootQuotaBytes, DEFAULT_PRODUCTION_LIMITS.workRootQuotaBytes,
+      1024 * 1024 * 1024, HARD_PRODUCTION_LIMITS.workRootQuotaBytes,
+    ),
+  });  if ((executableValue === undefined) !== (executableRootValue === undefined)) {
     throw new ConfigurationError(
       "CONFIG_INCOMPLETE_EXECUTABLE",
       `${CONFIG_ENV.executable} and ${CONFIG_ENV.executableRoot} must be configured together.`,
@@ -182,6 +285,10 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
     requireDisjoint(executableRoot, workRoot, CONFIG_ENV.executableRoot, CONFIG_ENV.workRoot);
   }
 
+  if (productionEnabled && (!dedicatedAccountConfirmed || capabilityProfile !== "production" || executable === undefined || supervisorValue === undefined)) {
+    throw new ConfigurationError("CONFIG_INVALID_PROFILE", "Production enablement requires the production profile, a configured executable and supervisor, and dedicated-account confirmation.");
+  }
+
   return Object.freeze({
     executable,
     executableRoot,
@@ -190,6 +297,9 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
     workRoot,
     capabilityProfile,
     jobRetentionDays,
+    productionEnabled,
+    dedicatedAccountConfirmed,
+    productionLimits,
     ...(supervisorValue === undefined || supervisorSha256 === undefined ? {} : {
       supervisor: requireAbsolutePath(supervisorValue, CONFIG_ENV.supervisor),
       supervisorSha256,

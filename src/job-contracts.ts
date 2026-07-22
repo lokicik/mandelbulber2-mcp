@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ADAPTER_ID } from "./adapters.js";
+import { HARD_PRODUCTION_LIMITS } from "./config.js";
 import {
   BaseResultSchema, DiagnosticSchema, ManagedScenePathSchema, POLICY, SafeBasenameSchema,
 } from "./contracts.js";
@@ -11,16 +12,26 @@ export const RenderSubmitInputSchema = z.object({
   scenePath: ManagedScenePathSchema,
   expectedSha256: Sha256Schema,
   expectedRevision: z.int().nonnegative(),
-  width: z.int().min(POLICY.previewMinDimension).max(POLICY.previewMaxDimension).default(POLICY.previewDefaultWidth),
+  renderClass: z.enum(["preview", "production"]).default("preview"),
+  width: z.int().min(POLICY.previewMinDimension).max(HARD_PRODUCTION_LIMITS.maxDimension).default(POLICY.previewDefaultWidth),
+  height: z.int().min(POLICY.previewMinDimension).max(HARD_PRODUCTION_LIMITS.maxDimension).default(POLICY.previewDefaultHeight),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
-  height: z.int().min(POLICY.previewMinDimension).max(POLICY.previewMaxDimension).default(POLICY.previewDefaultHeight),
   outputName: SafeBasenameSchema,
 }).strict().superRefine((input, context) => {
-  if (input.width * input.height > POLICY.previewMaxPixels) {
-    context.addIssue({ code: "custom", path: ["width", "height"], message: "Render dimensions exceed the current production-adapter pixel limit." });
+  const maxDimension = input.renderClass === "preview"
+    ? POLICY.previewMaxDimension
+    : HARD_PRODUCTION_LIMITS.maxDimension;
+  const maxPixels = input.renderClass === "preview"
+    ? POLICY.previewMaxPixels
+    : HARD_PRODUCTION_LIMITS.maxPixels;
+  if (input.width > maxDimension || input.height > maxDimension || input.width * input.height > maxPixels) {
+    context.addIssue({
+      code: "custom",
+      path: ["width", "height"],
+      message: "Render dimensions exceed the selected class hard ceiling.",
+    });
   }
 });
-
 export const RenderStatusInputSchema = z.object({ jobId: z.uuid() }).strict();
 export const RenderCancelInputSchema = RenderStatusInputSchema;
 
@@ -44,18 +55,19 @@ export const PublicRenderJobSchema = z.object({
     percent: z.int().min(0).max(100),
   }).strict(),
   adapterId: z.literal(ADAPTER_ID),
-  capabilityProfile: z.literal("production"),
+  capabilityProfile: z.enum(["preview", "production"]),
   scene: z.object({
     path: ManagedScenePathSchema,
     sha256: Sha256Schema,
     revision: z.int().nonnegative(),
   }).strict(),
   request: z.object({
-    width: z.int().min(POLICY.previewMinDimension).max(POLICY.previewMaxDimension),
-    height: z.int().min(POLICY.previewMinDimension).max(POLICY.previewMaxDimension),
+    renderClass: z.enum(["preview", "production"]).default("preview"),
+    width: z.int().min(POLICY.previewMinDimension).max(HARD_PRODUCTION_LIMITS.maxDimension),
+    height: z.int().min(POLICY.previewMinDimension).max(HARD_PRODUCTION_LIMITS.maxDimension),
     outputName: SafeBasenameSchema,
     format: z.literal("png"),
-    timeoutMs: z.literal(POLICY.renderTimeoutMs),
+    timeoutMs: z.int().min(POLICY.renderTimeoutMs).max(HARD_PRODUCTION_LIMITS.timeoutMs),
   }).strict(),
   createdAt: z.iso.datetime({ offset: true }),
   startedAt: z.iso.datetime({ offset: true }).optional(),
@@ -80,7 +92,7 @@ export const RenderSubmitOutputSchema = BaseResultSchema.extend({
 export const RenderStatusOutputSchema = RenderSubmitOutputSchema;
 export const RenderCancelOutputSchema = RenderSubmitOutputSchema;
 
-export type RenderSubmitInput = z.infer<typeof RenderSubmitInputSchema>;
+export type RenderSubmitInput = z.input<typeof RenderSubmitInputSchema>;
 export type RenderStatusInput = z.infer<typeof RenderStatusInputSchema>;
 export type RenderCancelInput = z.infer<typeof RenderCancelInputSchema>;
 export type PublicRenderJob = z.infer<typeof PublicRenderJobSchema>;

@@ -119,6 +119,29 @@ test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled
     assert.equal(state.job?.artifact?.width, 64);
     assert.equal(state.job?.artifact?.height, 48);
 
+    if (config.productionEnabled) {
+      const production = await jobs.submit({
+        adapterId: "mandelbulber-2.34-windows",
+        scenePath: mandelbulb.scene.path,
+        expectedSha256: mandelbulb.scene.sha256,
+        expectedRevision: 8,
+        renderClass: "production",
+        width: 640,
+        height: 480,
+        outputName: "production-still",
+        idempotencyKey: "real-production-640x480",
+      });
+      assert.equal(production.ok, true, JSON.stringify(production.diagnostics));
+      assert.ok(production.job);
+      let productionState = await jobs.status({ jobId: production.job.jobId });
+      for (let attempt = 0; attempt < 400 && (productionState.job?.state === "queued" || productionState.job?.state === "running"); attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        productionState = await jobs.status({ jobId: production.job.jobId });
+      }
+      assert.equal(productionState.job?.state, "succeeded", JSON.stringify(productionState.job?.diagnostics));
+      assert.equal(productionState.job?.artifact?.width, 640);
+      assert.equal(productionState.job?.artifact?.height, 480);
+    }
     const slower = await foundation.scenePatch({
       adapterId: "mandelbulber-2.34-windows",
       scenePath: mandelbulb.scene.path,
@@ -150,7 +173,7 @@ test("real Mandelbulber 2.34 probe and 64x48 preview workflow", { skip: !enabled
     const cancelledJob = await jobs.cancel({ jobId: cancelling.job.jobId });
     assert.equal(cancelledJob.ok, true, JSON.stringify(cancelledJob.diagnostics));
     assert.equal(cancelledJob.job?.state, "cancelled");
-    assert.equal((await service.foundation.status(workspaceId)).artifactCount, 9);
+    assert.equal((await service.foundation.status(workspaceId)).artifactCount, config.productionEnabled ? 10 : 9);
     assert.equal((await service.policy.listWorkspaceOutput(workspaceId)).some((name) => name.startsWith("cancelled-job")), false);
     await new Promise((resolve) => setTimeout(resolve, 100));
     let stillAlive = true;

@@ -114,10 +114,12 @@ export function sha256(bytes: Uint8Array): string {
 export class FilesystemPolicy {
   readonly templateRoot: string;
   readonly workRoot: string;
+  readonly maxWorkRootBytes: number;
 
-  private constructor(templateRoot: string, workRoot: string) {
+  private constructor(templateRoot: string, workRoot: string, maxWorkRootBytes: number) {
     this.templateRoot = templateRoot;
     this.workRoot = workRoot;
+    this.maxWorkRootBytes = maxWorkRootBytes;
   }
 
   static async create(config: ServerConfig): Promise<FilesystemPolicy> {
@@ -126,7 +128,7 @@ export class FilesystemPolicy {
     if (isContained(templateRoot, workRoot) || isContained(workRoot, templateRoot)) {
       throw new PolicyError("CONFIG_OVERLAPPING_ROOTS", "Template and work roots must be disjoint.");
     }
-    return new FilesystemPolicy(templateRoot, workRoot);
+    return new FilesystemPolicy(templateRoot, workRoot, config.productionEnabled ? config.productionLimits?.workRootQuotaBytes ?? POLICY.maxWorkRootBytes : POLICY.maxWorkRootBytes);
   }
 
   templatePath(logicalPath: string): string {
@@ -265,7 +267,7 @@ export class FilesystemPolicy {
   }
 
   async assertWorkspaceQuota(reserveBytes = 0): Promise<void> {
-    if (!Number.isSafeInteger(reserveBytes) || reserveBytes < 0 || reserveBytes > POLICY.maxWorkRootBytes) {
+    if (!Number.isSafeInteger(reserveBytes) || reserveBytes < 0 || reserveBytes > this.maxWorkRootBytes) {
       throw new PolicyError("POLICY_QUOTA_EXCEEDED", "The requested workspace reservation exceeds policy.");
     }
     const workspacesRoot = path.join(this.workRoot, "workspaces");
@@ -288,7 +290,7 @@ export class FilesystemPolicy {
           }
           total += Number(entryStats.size);
         }
-        if (total > POLICY.maxWorkRootBytes) {
+        if (total > this.maxWorkRootBytes) {
           throw new PolicyError("POLICY_QUOTA_EXCEEDED", "The managed workspace quota is exhausted.");
         }
       }

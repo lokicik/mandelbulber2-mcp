@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HARD_PRODUCTION_LIMITS } from "./config.js";
 
 export const TOOL_NAMES = [
   "mandelbulber_probe",
@@ -217,6 +218,7 @@ export const DIAGNOSTIC_CODES = [
   "JOB_IDEMPOTENCY_CONFLICT",
   "SUPERVISOR_UNAVAILABLE",
   "SUPERVISOR_IDENTITY_CHANGED",
+  "SUPERVISOR_HOST_UNSAFE",
   "INTERNAL_FAILURE",
 ] as const;
 
@@ -424,8 +426,8 @@ export const FractValidateOutputSchema = BaseResultSchema.extend({
 export const FractRenderPreviewOutputSchema = BaseResultSchema.extend({
   render: z
     .object({
-      requestedWidth: z.int().min(POLICY.previewMinDimension).max(POLICY.previewMaxDimension),
-      requestedHeight: z.int().min(POLICY.previewMinDimension).max(POLICY.previewMaxDimension),
+      requestedWidth: z.int().min(POLICY.previewMinDimension).max(HARD_PRODUCTION_LIMITS.maxDimension),
+      requestedHeight: z.int().min(POLICY.previewMinDimension).max(HARD_PRODUCTION_LIMITS.maxDimension),
       format: z.literal("png"),
       validationStrength: z.literal("static-subset"),
     })

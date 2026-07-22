@@ -25,7 +25,7 @@ import { FoundationStore } from "./foundation-store.js";
 import type { ManifestArtifact } from "./manifest.js";
 import { FilesystemPolicy, PolicyError } from "./fs-policy.js";
 import { IMPLEMENTATION_BASELINE_COMMIT, MandelbulberRuntime } from "./mandelbulber.js";
-import type { ProcessExecutor } from "./mandelbulber.js";
+import type { ProcessExecutor, RenderExecutionPolicy } from "./mandelbulber.js";
 import type { ProcessResult } from "./process-runner.js";
 import { SceneStore } from "./scene-store.js";
 import { withWorkspaceLock } from "./workspace-lock.js";
@@ -64,8 +64,9 @@ const SAFE_MESSAGES: Partial<Record<(typeof DIAGNOSTIC_CODES)[number], string>> 
   ARTIFACT_INVALID_PNG: "The output is not a structurally valid PNG preview.",
   ARTIFACT_DIMENSION_MISMATCH: "The PNG dimensions do not match the requested preview dimensions.",
   ARTIFACT_UNEXPECTED_FILE: "The render created an unexpected file in the managed output directory.",
-  POLICY_BUSY: "The single preview-render slot is currently in use.",
+  POLICY_BUSY: "The configured render concurrency limit is currently in use.",
   POLICY_QUOTA_EXCEEDED: "A managed storage quota was exceeded.",
+  SUPERVISOR_HOST_UNSAFE: "Production rendering requires a non-elevated process and an NTFS work root without reparse-point ancestors.",
 };
 
 function diagnosticFromError(error: unknown): Diagnostic {
@@ -247,10 +248,11 @@ export class ToolService {
     signal?: AbortSignal,
     onSpawn?: (pid: number) => void,
     recordArtifacts = true,
+    executionPolicy?: RenderExecutionPolicy,
   ): Promise<RenderOutput> {
     const workspaceId = input.scenePath.split("/")[1];
     if (workspaceId === undefined) throw new Error("PATH_INVALID_LOGICAL");
-    return withWorkspaceLock(workspaceId, () => this.renderUnlocked(input, signal, onSpawn, recordArtifacts));
+    return withWorkspaceLock(workspaceId, () => this.renderUnlocked(input, signal, onSpawn, recordArtifacts, executionPolicy));
   }
 
   private async renderUnlocked(
@@ -258,6 +260,7 @@ export class ToolService {
     signal?: AbortSignal,
     onSpawn?: (pid: number) => void,
     recordArtifacts = true,
+    executionPolicy?: RenderExecutionPolicy,
   ): Promise<RenderOutput> {
     const failure = (operationId: string, diagnostic: Diagnostic): RenderOutput => FractRenderPreviewOutputSchema.parse({
       ok: false, operationId, mandelbulberVersion: null, diagnostics: [diagnostic],
@@ -272,6 +275,7 @@ export class ToolService {
         width: input.width, height: input.height, outputName: input.outputName,
         ...(signal === undefined ? {} : { signal }),
         ...(onSpawn === undefined ? {} : { onSpawn }),
+        ...(executionPolicy === undefined ? {} : { executionPolicy }),
       });
       const diagnostics: Diagnostic[] = [];
       if (result.process.stdoutTruncated || result.process.stderrTruncated) diagnostics.push(createDiagnostic("warning", "PROCESS_OUTPUT_TRUNCATED", SAFE_MESSAGES.PROCESS_OUTPUT_TRUNCATED as string, "process"));

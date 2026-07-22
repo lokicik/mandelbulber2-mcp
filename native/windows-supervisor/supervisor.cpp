@@ -50,6 +50,65 @@ std::wstring quote(const std::wstring& argument) {
   return output;
 }
 
+bool isElevated(bool* elevated) {
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+  TOKEN_ELEVATION elevation{};
+  DWORD returned = 0;
+  const BOOL ok = GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &returned);
+  CloseHandle(token);
+  if (!ok) return false;
+  *elevated = elevation.TokenIsElevated != 0;
+  return true;
+}
+
+bool absolutePath(const wchar_t* input, std::wstring* output) {
+  std::vector<wchar_t> buffer(32768);
+  const DWORD length = GetFullPathNameW(input, static_cast<DWORD>(buffer.size()), buffer.data(), nullptr);
+  if (length == 0 || length >= buffer.size()) return false;
+  output->assign(buffer.data(), length);
+  return true;
+}
+
+bool hasReparseAncestor(std::wstring current, bool* hasReparse) {
+  *hasReparse = false;
+  while (true) {
+    const DWORD attributes = GetFileAttributesW(current.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES) return false;
+    if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+      *hasReparse = true;
+      return true;
+    }
+    const size_t separator = current.find_last_of(L"\\/");
+    if (separator == std::wstring::npos) break;
+    if (separator == 2 && current.size() >= 3 && current[1] == L':') {
+      current.resize(3);
+      const DWORD rootAttributes = GetFileAttributesW(current.c_str());
+      if (rootAttributes == INVALID_FILE_ATTRIBUTES) return false;
+      if ((rootAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) *hasReparse = true;
+      break;
+    }
+    current.resize(separator);
+  }
+  return true;
+}
+
+int selfCheck(const wchar_t* requestedPath) {
+  bool elevated = false;
+  std::wstring fullPath;
+  bool reparse = false;
+  wchar_t volume[MAX_PATH]{};
+  wchar_t filesystem[MAX_PATH]{};
+  const bool checked = isElevated(&elevated) && absolutePath(requestedPath, &fullPath) &&
+      hasReparseAncestor(fullPath, &reparse) &&
+      GetVolumePathNameW(fullPath.c_str(), volume, MAX_PATH) &&
+      GetVolumeInformationW(volume, nullptr, 0, nullptr, nullptr, nullptr, filesystem, MAX_PATH);
+  const bool ntfs = checked && _wcsicmp(filesystem, L"NTFS") == 0;
+  std::wcout << L"SUPERVISOR_SELF_CHECK 1 elevated=" << (elevated ? 1 : 0)
+             << L" filesystem=" << (ntfs ? L"NTFS" : (checked ? filesystem : L"unknown"))
+             << L" reparse=" << (reparse ? 1 : 0) << L"\n";
+  return checked && !elevated && ntfs && !reparse ? 0 : 78;
+}
 std::wstring commandLine(int argc, wchar_t** argv, int first) {
   std::wstring output;
   for (int index = first; index < argc; ++index) {
@@ -62,6 +121,9 @@ std::wstring commandLine(int argc, wchar_t** argv, int first) {
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
+  if (argc == 3 && std::wcscmp(argv[1], L"--self-check") == 0) {
+    return selfCheck(argv[2]);
+  }
   if (argc == 2 && std::wcscmp(argv[1], L"--version") == 0) {
     std::wcout << kVersion << L"\n";
     return 0;

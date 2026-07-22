@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { link, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { ADAPTER_ID } from "../src/adapters.js";
-import type { ServerConfig } from "../src/config.js";
+import { DEFAULT_PRODUCTION_LIMITS, type ServerConfig } from "../src/config.js";
 import { JobService } from "../src/job-service.js";
 import { JobStore, JobTransactionSchema, RenderJobRecordSchema } from "../src/job-store.js";
 import type { ProcessExecutor } from "../src/mandelbulber.js";
@@ -327,6 +327,151 @@ test("restart recovery quarantines contradictory artifact transactions", async (
     assert.equal(patch.ok, false);
     assert.equal(patch.diagnostics[0]?.code, "WORKSPACE_QUARANTINED");
   } finally {
+    await jobs.shutdown();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+test("production jobs require explicit enablement and use only administrator policy", { skip: process.platform !== "win32" }, async () => {
+  let observedTimeout = 0;
+  let observedMemory = 0;
+  let observedProcesses = 0;
+  const execute: ProcessExecutor = async (request) => {
+    if (request.args[0] === "--version") return success("Mandelbulber 2.34\n");
+    observedTimeout = request.timeoutMs;
+    observedMemory = request.supervisor?.memoryBytes ?? 0;
+    observedProcesses = request.supervisor?.activeProcessLimit ?? 0;
+    const resolution = request.args[request.args.indexOf("--res") + 1]?.split("x").map(Number);
+    const output = request.args[request.args.indexOf("--output") + 1];
+    assert.ok(output);
+    assert.equal(resolution?.length, 2);
+    await writeFile(output, png(resolution?.[0] ?? 0, resolution?.[1] ?? 0));
+    return success("Image saved\n");
+  };
+  const context = await fixture(execute);
+  const disabled = await JobService.create(context.config, context.tools);
+  try {
+    const rejected = await disabled.submit({
+      scenePath: context.scenePath, expectedSha256: context.sceneSha256, expectedRevision: 0,
+      renderClass: "production", width: 600, height: 600, outputName: "production-disabled",
+    });
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.diagnostics[0]?.code, "POLICY_UNSUPPORTED_CAPABILITY");
+  } finally { await disabled.shutdown(); }
+
+  const supervisor = path.resolve("native/win32-x64/mandelbulber-supervisor.exe");
+  const supervisorSha256 = createHash("sha256").update(await readFile(supervisor)).digest("hex");
+  const productionConfig: ServerConfig = {
+    ...context.config,
+    productionEnabled: true,
+    dedicatedAccountConfirmed: true,
+    supervisor,
+    supervisorSha256,
+    productionLimits: DEFAULT_PRODUCTION_LIMITS,
+  };
+  const productionTools = await ToolService.create(productionConfig, execute);
+  const jobs = await JobService.create(productionConfig, productionTools);
+  try {
+    const submitted = await jobs.submit({
+      scenePath: context.scenePath, expectedSha256: context.sceneSha256, expectedRevision: 0,
+      renderClass: "production", width: 600, height: 600, outputName: "production-enabled",
+      idempotencyKey: "production-request-1",
+    });
+    assert.equal(submitted.ok, true, JSON.stringify(submitted.diagnostics));
+    assert.ok(submitted.job);
+    assert.equal(submitted.job.capabilityProfile, "production");
+    assert.equal(submitted.job.request.timeoutMs, DEFAULT_PRODUCTION_LIMITS.timeoutMs);
+    const terminal = await waitForState(jobs, submitted.job.jobId, ["succeeded", "failed"]);
+    assert.equal(terminal.state, "succeeded", JSON.stringify(terminal.diagnostics));
+    assert.equal(terminal.artifact?.width, 600);
+    assert.equal(terminal.artifact?.height, 600);
+    assert.equal(observedTimeout, DEFAULT_PRODUCTION_LIMITS.timeoutMs);
+    assert.equal(observedMemory, DEFAULT_PRODUCTION_LIMITS.memoryBytes);
+    assert.equal(observedProcesses, DEFAULT_PRODUCTION_LIMITS.processLimit);
+
+    const oversized = await jobs.submit({
+      scenePath: context.scenePath, expectedSha256: context.sceneSha256, expectedRevision: 0,
+      renderClass: "production", width: 2049, height: 5, outputName: "production-too-wide",
+    });
+    assert.equal(oversized.ok, false);
+    assert.equal(oversized.diagnostics[0]?.code, "POLICY_QUOTA_EXCEEDED");
+  } finally {
+    await jobs.shutdown();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+test("scheduler permits two total renders but never two production renders", { skip: process.platform !== "win32" }, async () => {
+  const productionReleases: Array<() => void> = [];
+  let activeProduction = 0;
+  let maxActiveProduction = 0;
+  const execute: ProcessExecutor = async (request) => {
+    if (request.args[0] === "--version") return success("Mandelbulber 2.34\n");
+    const dimensions = request.args[request.args.indexOf("--res") + 1]?.split("x").map(Number) ?? [];
+    if (dimensions[0] === 600) {
+      activeProduction += 1;
+      maxActiveProduction = Math.max(maxActiveProduction, activeProduction);
+      await new Promise<void>((resolve) => productionReleases.push(resolve));
+      activeProduction -= 1;
+    }
+    const output = request.args[request.args.indexOf("--output") + 1];
+    assert.ok(output);
+    await writeFile(output, png(dimensions[0] ?? 0, dimensions[1] ?? 0));
+    return success("Image saved\n");
+  };
+  const context = await fixture(execute);
+  const supervisor = path.resolve("native/win32-x64/mandelbulber-supervisor.exe");
+  const supervisorSha256 = createHash("sha256").update(await readFile(supervisor)).digest("hex");
+  const config: ServerConfig = {
+    ...context.config,
+    productionEnabled: true,
+    dedicatedAccountConfirmed: true,
+    supervisor,
+    supervisorSha256,
+    productionLimits: { ...DEFAULT_PRODUCTION_LIMITS, renderConcurrency: 2 },
+  };
+  const tools = await ToolService.create(config, execute);
+  const secondClone = await tools.clone({ templatePath: "templates/power2.fract", destinationName: "second-production-scene" });
+  const previewClone = await tools.clone({ templatePath: "templates/power2.fract", destinationName: "parallel-preview-scene" });
+  assert.ok(secondClone.scene);
+  assert.ok(previewClone.scene);
+  const jobs = await JobService.create(config, tools);
+  try {
+    const first = await jobs.submit({
+      scenePath: context.scenePath, expectedSha256: context.sceneSha256, expectedRevision: 0,
+      renderClass: "production", width: 600, height: 600, outputName: "production-first",
+    });
+    assert.ok(first.job);
+    for (let attempt = 0; attempt < 100 && productionReleases.length < 1; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(productionReleases.length, 1);
+
+    const second = await jobs.submit({
+      scenePath: secondClone.scene.path, expectedSha256: secondClone.scene.sha256, expectedRevision: 0,
+      renderClass: "production", width: 600, height: 600, outputName: "production-second",
+    });
+    const preview = await jobs.submit({
+      scenePath: previewClone.scene.path, expectedSha256: previewClone.scene.sha256, expectedRevision: 0,
+      renderClass: "preview", width: 64, height: 48, outputName: "parallel-preview",
+    });
+    assert.ok(second.job);
+    assert.ok(preview.job);
+    const previewTerminal = await waitForState(jobs, preview.job.jobId, ["succeeded", "failed"]);
+    assert.equal(previewTerminal.state, "succeeded", JSON.stringify(previewTerminal.diagnostics));
+    assert.equal((await jobs.status({ jobId: second.job.jobId })).job?.state, "queued");
+
+    productionReleases[0]?.();
+    const firstTerminal = await waitForState(jobs, first.job.jobId, ["succeeded", "failed"]);
+    assert.equal(firstTerminal.state, "succeeded", JSON.stringify(firstTerminal.diagnostics));
+    for (let attempt = 0; attempt < 100 && productionReleases.length < 2; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(productionReleases.length, 2);
+    productionReleases[1]?.();
+    const secondTerminal = await waitForState(jobs, second.job.jobId, ["succeeded", "failed"]);
+    assert.equal(secondTerminal.state, "succeeded", JSON.stringify(secondTerminal.diagnostics));
+    assert.equal(maxActiveProduction, 1);
+  } finally {
+    for (const release of productionReleases) release();
     await jobs.shutdown();
     await rm(context.root, { recursive: true, force: true });
   }

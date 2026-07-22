@@ -59,3 +59,16 @@ test("Win32 supervisor kills its job when the Node parent crashes", { skip: proc
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("Win32 supervisor self-check verifies the production host boundary", { skip: process.platform !== "win32" }, async () => {
+  const result = await runProcess({
+    command: supervisor,
+    args: ["--self-check", process.cwd()],
+    cwd: process.cwd(),
+    env: process.env,
+    timeoutMs: 5_000,
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "SUPERVISOR_SELF_CHECK 1 elevated=0 filesystem=NTFS reparse=0");
+  assert.equal(result.stderr, "");
+});
