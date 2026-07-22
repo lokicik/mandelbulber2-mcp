@@ -69,11 +69,14 @@ function logicalSegments(logicalPath: string): readonly string[] {
 
 async function requireDirectory(absolutePath: string): Promise<string> {
   const linkStats = await lstat(absolutePath).catch(() => undefined);
-  if (linkStats === undefined || !linkStats.isDirectory()) {
+  if (linkStats === undefined) {
     throw new PolicyError("PATH_WRONG_TYPE", "A configured root is missing or is not a directory.");
   }
   if (linkStats.isSymbolicLink()) {
     throw new PolicyError("PATH_LINK_REJECTED", "Configured roots cannot be symbolic links or junctions.");
+  }
+  if (!linkStats.isDirectory()) {
+    throw new PolicyError("PATH_WRONG_TYPE", "A configured root is missing or is not a directory.");
   }
   return realpath(absolutePath);
 }

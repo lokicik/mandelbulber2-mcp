@@ -12,7 +12,9 @@
     "test": "npm run build && node --test --test-concurrency=4 \"dist/test/*.test.js\"",
     "check": "npm run clean && npm test",
     "start": "node dist/src/index.js",
-    "test:runtime-hardening": "npm run build && node scripts/runtime-hardening.mjs"
+    "test:runtime-hardening": "npm run build && node scripts/runtime-hardening.mjs",
+    "check:windows-production": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows-production-check.ps1",
+    "test:real-crash-containment": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/real-crash-containment.ps1"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.29.0",
