@@ -102,15 +102,20 @@ async function admitSupervisor(config: ServerConfig): Promise<SupervisorAdmissio
   return { path: resolved, sha256 };
 }
 
-async function verifyProductionHost(config: ServerConfig, supervisor: SupervisorAdmission): Promise<void> {
-  const result = await runProcess({
+async function verifyProductionHost(
+  config: ServerConfig,
+  supervisor: SupervisorAdmission,
+  execute: ProcessExecutor,
+): Promise<void> {
+  if (config.executableRoot === undefined) throw new Error("SUPERVISOR_HOST_UNSAFE");
+  const result = await execute({
     command: supervisor.path,
-    args: ["--self-check", config.workRoot],
+    args: ["--production-check", config.workRoot, config.executableRoot, config.templateRoot],
     cwd: path.dirname(supervisor.path),
     env: isolatedEnvironment(config.workRoot),
     timeoutMs: 5_000,
   });
-  const expected = "SUPERVISOR_SELF_CHECK 1 elevated=0 filesystem=NTFS reparse=0";
+  const expected = "SUPERVISOR_PRODUCTION_CHECK 1 elevated=0 filesystem=NTFS work_reparse=0 executable_reparse=0 template_reparse=0 work_writable=1 executable_writable=0 template_writable=0";
   if (!result.started || result.timedOut || result.exitCode !== 0 || result.stdout.trim() !== expected || result.stderr.length !== 0 || result.stdoutTruncated || result.stderrTruncated) {
     throw new Error("SUPERVISOR_HOST_UNSAFE");
   }
@@ -144,6 +149,7 @@ export class MandelbulberRuntime {
     readonly config: ServerConfig,
     readonly policy: FilesystemPolicy,
     private readonly execute: ProcessExecutor = runProcess,
+    private readonly hostCheckExecute: ProcessExecutor = runProcess,
   ) {}
 
   async probe(): Promise<ProbeResult> {
@@ -192,7 +198,7 @@ export class MandelbulberRuntime {
       const supervisor = await admitSupervisor(this.config);
       if (input.executionPolicy !== undefined) {
         if (supervisor === undefined) throw new Error("SUPERVISOR_UNAVAILABLE");
-        await verifyProductionHost(this.config, supervisor);
+        await verifyProductionHost(this.config, supervisor, this.hostCheckExecute);
       }
       if (!probe.versionMatched) throw new Error("EXECUTABLE_VERSION_MISMATCH");
       const outputLogicalPath = `workspaces/${input.workspaceId}/output/${input.outputName}.png`;

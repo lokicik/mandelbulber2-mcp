@@ -59,13 +59,13 @@ $isAdministrator = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::
 $executableHash = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash.ToLowerInvariant()
 $supervisorHash = (Get-FileHash -LiteralPath $supervisor -Algorithm SHA256).Hash.ToLowerInvariant()
 
-$supervisorOutput = & $supervisor --self-check $workRoot 2>&1
+$supervisorOutput = & $supervisor --production-check $workRoot $executableRoot $templateRoot 2>&1
 $supervisorExitCode = $LASTEXITCODE
 $checks = [ordered]@{
   nonElevatedNonAdministrator = -not $isAdministrator
   exactExecutableHash = $executableHash -eq $env:MANDELBULBER_EXECUTABLE_SHA256.ToLowerInvariant()
   exactSupervisorHash = $supervisorHash -eq $env:MANDELBULBER_SUPERVISOR_SHA256.ToLowerInvariant()
-  supervisorHostCheck = $supervisorExitCode -eq 0 -and ($supervisorOutput -join "`n").Trim() -eq 'SUPERVISOR_SELF_CHECK 1 elevated=0 filesystem=NTFS reparse=0'
+  supervisorHostCheck = $supervisorExitCode -eq 0 -and ($supervisorOutput -join "`n").Trim() -eq 'SUPERVISOR_PRODUCTION_CHECK 1 elevated=0 filesystem=NTFS work_reparse=0 executable_reparse=0 template_reparse=0 work_writable=1 executable_writable=0 template_writable=0'
   executableRootReparseFree = Test-ReparseFree $executableRoot
   templateRootReparseFree = Test-ReparseFree $templateRoot
   workRootReparseFree = Test-ReparseFree $workRoot

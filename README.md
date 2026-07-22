@@ -6,7 +6,7 @@
 ![Node](https://img.shields.io/badge/Node.js-24.12-5fa04e)
 ![Mandelbulber](https://img.shields.io/badge/Mandelbulber-2.34-e67e22)
 ![Transport](https://img.shields.io/badge/MCP-stdio-6f42c1)
-![Tests](https://img.shields.io/badge/tests-88-success)
+![Tests](https://img.shields.io/badge/tests-89-success)
 
 Mandelbulber MCP is a standalone stdio server for managed `.fract` workspaces. It inspects trusted templates, applies reviewed byte-preserving edits, runs fixed CPU/PNG render jobs, and verifies every output independently. Mandelbulber exit code zero and `Image saved` are diagnostic only—not proof of success.
 
@@ -29,7 +29,7 @@ Three read-only MCP resource templates expose reviewed schemas and manifest-auth
 - an administrator-reviewed executable SHA-256
 - disjoint trusted-template and private work roots
 
-The checked-in Win32 Job Object supervisor is a hash-pinned **unsigned development binary**. A signed helper and a passing restricted-account deployment report are required before a production `1.0` release.
+The checked-in Win32 Job Object supervisor is a hash-pinned **unsigned development binary**. The server actively rejects production launches unless the helper confirms a non-elevated NTFS host, reparse-free roots, writable work storage, and non-writable executable/template roots. A signed helper and a passing restricted-account deployment report are still required before a production `1.0` release.
 
 ## Install and verify
 
@@ -40,7 +40,7 @@ npm run check
 npm run build
 ```
 
-The normal suite currently discovers 88 tests; three remain gated by real-binary or Windows privilege conditions.
+The normal suite currently discovers 89 tests; three remain gated by real-binary or Windows privilege conditions.
 
 ## Configure a preview server
 

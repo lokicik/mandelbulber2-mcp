@@ -39,7 +39,7 @@ The dependency-free C++ helper implements protocol 1. Before each supervised lau
 - monitors the Node parent and terminates the whole job if Node exits;
 - returns the renderer exit code and inherits bounded stdout/stderr pipes;
 - terminates the Job Object on timeout/cancellation when Node closes the helper process;
-- exposes `--self-check` for non-elevated, NTFS, and reparse-free work-root verification.
+- exposes `--production-check` and requires a non-elevated identity, NTFS/reparse-free executable/template/work roots, writable work storage, and non-writable executable/template roots before every production render.
 
 Verified evidence includes output/exit forwarding, cancellation, dummy-child parent crash, and a real slow Mandelbulber render where force-killing Node removed both the helper and observed renderer child with no PNG left.
 
@@ -104,7 +104,7 @@ Preview: CPU/PNG, 5–512, 262,144 pixels, 120 seconds, 64 MiB PNG.
 
 Production defaults: CPU/PNG, 2048 maximum dimension, 4,194,304 pixels, 600 seconds, 256 MiB PNG, 4 GiB Job memory, four Job processes, one production job, 10 GiB work storage. Compiled hard ceilings are 4096, 16,777,216 pixels, 3,600 seconds, 8 GiB, two total renders, and 50 GiB storage. Administrator settings may not exceed them.
 
-Production requires explicit profile/enable settings, dedicated-account confirmation, configured helper/executable hashes, and a successful helper host check. The server scheduler—not Mandelbulber common queue—owns concurrency and recovery.
+Production requires explicit profile/enable settings, dedicated-account confirmation, configured helper/executable hashes, and a successful helper host check immediately before launch. The environment confirmation alone cannot bypass the native ACL/topology test. The server scheduler—not Mandelbulber common queue—owns concurrency and recovery.
 
 ## Deployment gate
 
@@ -118,7 +118,7 @@ Run `npm run check:windows-production` under the intended service identity. A pa
 - work root writable by the service identity;
 - report path contained below the work root.
 
-The current development run passes every check except template-root read-only access, so production deployment correctly remains blocked. The operator confirmation environment variable must only be set after this report passes and write auditing is archived.
+The current development run is rejected because the template root is writable: both `templateRootReadOnly` and the aggregate `supervisorHostCheck` report false, so production deployment correctly remains blocked. The operator confirmation environment variable must only be set after this report passes and write auditing is archived.
 
 The service identity must have no access to unrelated projects/credentials and outbound network should be denied. Mandelbulber 2.34 was observed writing to the real Windows profile despite environment redirection; therefore a dedicated account and write inventory are mandatory.
 

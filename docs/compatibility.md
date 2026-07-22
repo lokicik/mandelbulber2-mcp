@@ -21,7 +21,7 @@ Compatibility is never inferred from a version range. A new adapter needs source
 | local file/product version | `2.34.1.0` |
 | admitted local SHA-256 | `234cd82629f47909e2aaa3446f10c691a2cccb081dfc093c962f0129e9892779` |
 | native helper protocol | 1 |
-| development helper SHA-256 | `4867b491d67886a78a4f22a6c508fe03e5e4eba4f29af44bcd26b919a28eefbf` |
+| development helper SHA-256 | `65d1e0201cf25eb41fe530a92d1b5b39aad721264a8f9b02ff16b26622f7e7c7` |
 | helper signing | development-unsigned; 1.0 blocked |
 
 These hashes are deployment evidence for this machine, not universal Mandelbulber distribution hashes.
@@ -51,7 +51,7 @@ No workspace or job is silently rewritten during startup.
 | Capability | 2.34 Windows |
 | --- | --- |
 | fixed CPU PNG preview | verified |
-| administrator-bounded CPU production still | verified in development; deployment-gated |
+| administrator-bounded CPU production still | implemented; policy/artifact path verified before the final host gate; restricted deployment blocked |
 | camera, reviewed quality, lights/materials, curated formulas | verified real renders |
 | animations/assets/voxel/GPU | not registered; post-1.0 |
 | netrender/scripts/custom formula source | blocked/excluded |

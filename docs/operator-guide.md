@@ -57,7 +57,7 @@ $env:MANDELBULBER_SUPERVISOR = 'C:\mandelbulber-mcp\native\win32-x64\mandelbulbe
 $env:MANDELBULBER_SUPERVISOR_SHA256 = '<reviewed helper sha256>'
 ```
 
-Do not set `MANDELBULBER_DEDICATED_ACCOUNT_CONFIRMED` until `npm run check:windows-production` passes under the actual service identity and write auditing is archived.
+Do not set `MANDELBULBER_DEDICATED_ACCOUNT_CONFIRMED` until `npm run check:windows-production` passes under the actual service identity and write auditing is archived. This setting is only an operator assertion: the native helper still repeats the root/ACL host check before every production render.
 
 Optional limits may only lower or stay within compiled ceilings:
 
@@ -150,7 +150,7 @@ The real-render commands and exact expected results are in [unresolved-tests.md]
 | `EXECUTABLE_IDENTITY_CHANGED` | executable hash/identity changed; stop and review |
 | `EXECUTABLE_VERSION_MISMATCH` | CLI did not report exact 2.34 |
 | `SUPERVISOR_UNAVAILABLE` / `SUPERVISOR_IDENTITY_CHANGED` | helper missing or hash mismatch |
-| `SUPERVISOR_HOST_UNSAFE` | elevated/non-NTFS/reparse work-root condition failed |
+| `SUPERVISOR_HOST_UNSAFE` | identity, NTFS/reparse topology, work-root write, or executable/template read-only check failed |
 | `POLICY_UNSUPPORTED_CAPABILITY` | selected render/control exceeds administrator profile/configuration |
 | `POLICY_QUOTA_EXCEEDED` | dimension/storage/process policy rejected the request |
 | `WORKSPACE_STALE_REVISION` / `PATCH_STALE_HASH` | refresh state before retrying |

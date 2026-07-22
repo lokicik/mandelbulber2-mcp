@@ -93,6 +93,56 @@ bool hasReparseAncestor(std::wstring current, bool* hasReparse) {
   return true;
 }
 
+bool canCreateProbe(const std::wstring& directory) {
+  std::wstring probe = directory;
+  if (!probe.empty() && probe.back() != L'\\' && probe.back() != L'/') probe.push_back(L'\\');
+  probe.append(L".mandelbulber-mcp-write-probe-");
+  probe.append(std::to_wstring(GetCurrentProcessId()));
+  probe.push_back(L'-');
+  probe.append(std::to_wstring(GetTickCount64()));
+  HANDLE file = CreateFileW(
+      probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+      FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return false;
+  CloseHandle(file);
+  return true;
+}
+
+bool reparseStatus(const wchar_t* requestedPath, bool* reparse, std::wstring* fullPath) {
+  return absolutePath(requestedPath, fullPath) && hasReparseAncestor(*fullPath, reparse);
+}
+
+int productionCheck(const wchar_t* workPath, const wchar_t* executableRootPath, const wchar_t* templateRootPath) {
+  bool elevated = false;
+  bool workReparse = false;
+  bool executableReparse = false;
+  bool templateReparse = false;
+  std::wstring work;
+  std::wstring executableRoot;
+  std::wstring templateRoot;
+  wchar_t volume[MAX_PATH]{};
+  wchar_t filesystem[MAX_PATH]{};
+  const bool checked = isElevated(&elevated) &&
+      reparseStatus(workPath, &workReparse, &work) &&
+      reparseStatus(executableRootPath, &executableReparse, &executableRoot) &&
+      reparseStatus(templateRootPath, &templateReparse, &templateRoot) &&
+      GetVolumePathNameW(work.c_str(), volume, MAX_PATH) &&
+      GetVolumeInformationW(volume, nullptr, 0, nullptr, nullptr, nullptr, filesystem, MAX_PATH);
+  const bool ntfs = checked && _wcsicmp(filesystem, L"NTFS") == 0;
+  const bool workWritable = checked && canCreateProbe(work);
+  const bool executableWritable = checked && canCreateProbe(executableRoot);
+  const bool templateWritable = checked && canCreateProbe(templateRoot);
+  std::wcout << L"SUPERVISOR_PRODUCTION_CHECK 1 elevated=" << (elevated ? 1 : 0)
+             << L" filesystem=" << (ntfs ? L"NTFS" : (checked ? filesystem : L"unknown"))
+             << L" work_reparse=" << (workReparse ? 1 : 0)
+             << L" executable_reparse=" << (executableReparse ? 1 : 0)
+             << L" template_reparse=" << (templateReparse ? 1 : 0)
+             << L" work_writable=" << (workWritable ? 1 : 0)
+             << L" executable_writable=" << (executableWritable ? 1 : 0)
+             << L" template_writable=" << (templateWritable ? 1 : 0) << L"\n";
+  return checked && !elevated && ntfs && !workReparse && !executableReparse &&
+      !templateReparse && workWritable && !executableWritable && !templateWritable ? 0 : 78;
+}
 int selfCheck(const wchar_t* requestedPath) {
   bool elevated = false;
   std::wstring fullPath;
@@ -121,6 +171,9 @@ std::wstring commandLine(int argc, wchar_t** argv, int first) {
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
+  if (argc == 5 && std::wcscmp(argv[1], L"--production-check") == 0) {
+    return productionCheck(argv[2], argv[3], argv[4]);
+  }
   if (argc == 3 && std::wcscmp(argv[1], L"--self-check") == 0) {
     return selfCheck(argv[2]);
   }

@@ -43,7 +43,7 @@ Permanent rules:
 | Installed file/product version | `2.34.1.0` | verified Windows metadata |
 | Installed executable SHA-256 | `234cd82629f47909e2aaa3446f10c691a2cccb081dfc093c962f0129e9892779` | local deployment evidence |
 | Native helper protocol | `mandelbulber-supervisor 1` | implemented/verified |
-| Development helper SHA-256 | `4867b491d67886a78a4f22a6c508fe03e5e4eba4f29af44bcd26b919a28eefbf` | hash-pinned, unsigned |
+| Development helper SHA-256 | `65d1e0201cf25eb41fe530a92d1b5b39aad721264a8f9b02ff16b26622f7e7c7` | hash-pinned, unsigned |
 | Settings ceiling | numeric `2.34` | implemented |
 | Node | `24.12.x` | verified |
 | MCP SDK | `1.29.0` | implemented |
@@ -74,7 +74,7 @@ The binary hashes above are evidence for this installation, not universal releas
 | Workspace lifecycle | `workspace_*` | preview | `implemented` | list/status/diff/archive/token-delete/upgrade |
 | Opaque resources | MCP resources | preview | `implemented` | manifest-authorized schema/image/log |
 | Preview jobs | `render_submit/status/cancel` | preview | `implemented` | finite, persistent, same preview limits |
-| Production jobs | `render_submit` with `renderClass=production` | production | `verified` development environment | administrator limits and host self-check |
+| Production jobs | `render_submit` with `renderClass=production` | production | `implemented`; restricted verification blocked | native pre-launch check rejects current writable template root |
 | Crash-owned descendants | native Job Object | production | `verified` | real Node-crash/Mandelbulber-child test passed |
 | Restricted-account deployment | operator check/report | production | `blocked-external` | current template ACL correctly fails |
 | Signed helper package | packaged Win32 helper | production | `blocked-external` | no Authenticode certificate supplied |
@@ -163,7 +163,7 @@ Interrupted transactions are reconciled deterministically. Contradictory identit
 
 Administrator values may only stay within compiled bounds. Invalid configuration prevents startup. Clients cannot provide timeout, format, executable, flags, environment, native paths, network settings, or profile.
 
-Production additionally requires `MANDELBULBER_CAPABILITY_PROFILE=production`, explicit enablement, dedicated-account confirmation, configured executable/supervisor hashes, a non-elevated process, and NTFS/reparse-free work-root evidence. `npm run check:windows-production` verifies the service identity, hashes, root topology, read-only install/template roots, and writable work root. A passing report under the deployed identity is still outstanding.
+Production additionally requires `MANDELBULBER_CAPABILITY_PROFILE=production`, explicit enablement, dedicated-account confirmation, configured executable/supervisor hashes, a non-elevated process, NTFS/reparse-free executable/template/work roots, non-writable executable/template roots, and writable work storage. The hash-admitted native helper enforces those host conditions before every production launch. `npm run check:windows-production` records the same deployment evidence. A passing report under the deployed identity is still outstanding.
 
 ## Security profiles
 
@@ -188,15 +188,15 @@ A client cannot select a profile above the configured ceiling.
 | 0.5 | native Win32 Job Object supervisor, job v2 transactions | `verified`; unsigned development binary |
 | 0.6 | catalog v2, workspace upgrade, render quality | `verified` |
 | 0.7 | lights, materials, curated formula stack | `verified` real renders |
-| 0.8 | administrator-bounded production jobs | `verified` 640×480 development render |
+| 0.8 | administrator-bounded production jobs | `implemented`; policy/artifact path rendered at 640×480 before final host-gate enforcement |
 | 0.9 | Windows security/release evidence | `partial`: unprivileged matrix and real crash pass; restricted account/privileged races pending |
 | 1.0 | signed, restricted-account Windows package | `blocked-external` |
 
 ### Completed 0.9 evidence
 
-- normal suite: 88 tests expected after this reconciliation; 85 pass and 3 environment-gated skips;
+- normal suite: 89 tests discovered; 86 pass and 3 environment-gated skips;
 - actual 2.34 creative/catalog render sequence passes;
-- actual 640×480 production-class render passes under development assertion;
+- the production policy/artifact path produced and verified a 640×480 PNG before final host-gate enforcement; the current build now rejects the writable development template root and still needs restricted-account proof;
 - real force-kill of Node removes supervisor and observed Mandelbulber child, leaving no PNG;
 - junction roots/internal output junctions, hard links, ADS, UNC/device forms, quotas, output flooding, cancellation, restart recovery, transaction conflicts, and stdio contamination are covered;
 - direct CLI hardening reconfirms false-success and `--touch` liveness hazards;

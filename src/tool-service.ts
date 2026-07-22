@@ -66,7 +66,7 @@ const SAFE_MESSAGES: Partial<Record<(typeof DIAGNOSTIC_CODES)[number], string>> 
   ARTIFACT_UNEXPECTED_FILE: "The render created an unexpected file in the managed output directory.",
   POLICY_BUSY: "The configured render concurrency limit is currently in use.",
   POLICY_QUOTA_EXCEEDED: "A managed storage quota was exceeded.",
-  SUPERVISOR_HOST_UNSAFE: "Production rendering requires a non-elevated process and an NTFS work root without reparse-point ancestors.",
+  SUPERVISOR_HOST_UNSAFE: "Production rendering requires a non-elevated process, NTFS/reparse-free roots, writable work storage, and non-writable executable/template roots.",
 };
 
 function diagnosticFromError(error: unknown): Diagnostic {
@@ -107,12 +107,16 @@ export class ToolService {
     readonly audit: AuditLogger,
   ) {}
 
-  static async create(config: ServerConfig, execute?: ProcessExecutor): Promise<ToolService> {
+  static async create(
+    config: ServerConfig,
+    execute?: ProcessExecutor,
+    hostCheckExecute?: ProcessExecutor,
+  ): Promise<ToolService> {
     const policy = await FilesystemPolicy.create(config);
     const scenes = new SceneStore(policy);
     const runtime = execute === undefined
       ? new MandelbulberRuntime(config, policy)
-      : new MandelbulberRuntime(config, policy, execute);
+      : new MandelbulberRuntime(config, policy, execute, hostCheckExecute);
     return new ToolService(
       policy, scenes, new FoundationStore(policy, scenes),
       runtime, new AuditLogger(policy),

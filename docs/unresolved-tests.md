@@ -29,12 +29,12 @@ This is a pass/fail/blocked runtime ledger. It separates completed evidence from
 | T17 | common queue liveness | `pending`, excluded | common queue permanently excluded |
 | T18 | positional scene without `--nogui` | `pending`, excluded | GUI behavior cannot affect fixed MCP argv |
 | T19 | help/list modes | `pass` | all six exit 0, stdout only, bounded; `--list` 37,371 bytes |
-| T20 | dedicated account/ACL/write inventory | `blocked-external` | checker works; development template root correctly fails read-only check |
+| T20 | dedicated account/ACL/write inventory | `blocked-external` | deployment checker and per-launch native gate work; development template root is correctly rejected as writable |
 | T21a | junction/hard-link/ADS/UNC/device matrix | `pass` | current Windows tests fail closed |
 | T21b | privileged symlink/generic reparse/mount/race matrix | `blocked-external` | elevated disposable CI required |
 | T22 | unclean Node crash with real renderer | `pass` | helper and renderer gone; no PNG |
 | T23 | dependency audit | `pass with residual` | 0 high/critical; 2 moderate Hono static-server findings, stdio path only |
-| T24 | 640×480 production-class real render | `pass development` | exact PNG accepted; not restricted-account evidence |
+| T24 | 640×480 production-class real render | `historical pre-gate pass` | policy/artifact path accepted the PNG before final ACL enforcement; current writable development root is rejected |
 | T25 | signed helper | `blocked-external` | no Authenticode certificate supplied |
 
 ## Reproduce the normal suite
@@ -45,7 +45,7 @@ npm ci
 npm run check
 ```
 
-Expected current result: 88 discovered, 85 pass, 3 skip, 0 fail. The skips are real-binary/disconnect and privilege-gated symlink cases.
+Expected current result: 89 discovered, 86 pass, 3 skip, 0 fail. The skips are real-binary/disconnect and privilege-gated symlink cases.
 
 ## Reproduce the complete real adapter suite
 
@@ -57,16 +57,15 @@ $env:MANDELBULBER_EXECUTABLE_SHA256 = '234cd82629f47909e2aaa3446f10c691a2cccb081
 $env:MANDELBULBER_SUPERVISOR = (Resolve-Path 'native\win32-x64\mandelbulber-supervisor.exe').Path
 $env:MANDELBULBER_SUPERVISOR_SHA256 = (Get-FileHash $env:MANDELBULBER_SUPERVISOR -Algorithm SHA256).Hash
 $env:MANDELBULBER_TEMPLATE_ROOT = (Resolve-Path 'test\fixtures\runtime').Path
-$env:MANDELBULBER_WORK_ROOT = 'C:\tmp\mandelbulber-mcp-real-production'
-$env:MANDELBULBER_CAPABILITY_PROFILE = 'production'
-$env:MANDELBULBER_PRODUCTION_ENABLED = 'true'
-$env:MANDELBULBER_DEDICATED_ACCOUNT_CONFIRMED = 'true' # development evidence only
+$env:MANDELBULBER_WORK_ROOT = 'C:\tmp\mandelbulber-mcp-real-adapter'
+New-Item -ItemType Directory -Path $env:MANDELBULBER_WORK_ROOT -Force | Out-Null
+$env:MANDELBULBER_CAPABILITY_PROFILE = 'creative'
 
 npm run build
 node --test dist/test/real-mandelbulber.test.js
 ```
 
-Expected: one test passes. It probes, clones, patches, renders camera/quality/light/material/Menger/Mandelbox/Mandelbulb scenes, completes a preview job, verifies a 640×480 production-class PNG, cancels a slow job, and leaves no cancelled artifact. This command is not a substitute for T20 because the template root is writable.
+Expected: one test passes. It probes, clones, patches, renders camera/quality/light/material/Menger/Mandelbox/Mandelbulb scenes, completes a preview job, cancels a slow job, and leaves no cancelled artifact. Production is deliberately not enabled because this development template root is writable.
 
 ## Direct CLI failure-mode harness
 
@@ -111,11 +110,18 @@ Provision a dedicated nonadministrator account with read/execute on the admitted
 npm ci
 npm run check
 npm run check:windows-production
+
+$env:MANDELBULBER_CAPABILITY_PROFILE = 'production'
+$env:MANDELBULBER_PRODUCTION_ENABLED = 'true'
+$env:MANDELBULBER_DEDICATED_ACCOUNT_CONFIRMED = 'true'
+$env:MANDELBULBER_RUN_REAL_TEST = '1'
+node --test dist/test/real-mandelbulber.test.js
+
 npm run test:runtime-hardening
 npm run test:real-crash-containment
 ```
 
-Expected: `windows-production-check.json` reports every check true; Process Monitor or equivalent auditing shows every write contained in approved install/profile/temp/work roots; no renderer descendant remains after success, failure, cancellation, timeout, or crash. Current development evidence fails only `templateRootReadOnly`, as intended.
+Expected: `windows-production-check.json` reports every check true; Process Monitor or equivalent auditing shows every write contained in approved install/profile/temp/work roots; no renderer descendant remains after success, failure, cancellation, timeout, or crash. Current development evidence reports both `templateRootReadOnly: false` and aggregate `supervisorHostCheck: false` for the same writable-template condition, as intended.
 
 ## Remaining 1.0 manual gate: privileged filesystem CI
 

@@ -72,3 +72,19 @@ test("Win32 supervisor self-check verifies the production host boundary", { skip
   assert.equal(result.stdout.trim(), "SUPERVISOR_SELF_CHECK 1 elevated=0 filesystem=NTFS reparse=0");
   assert.equal(result.stderr, "");
 });
+
+test("Win32 supervisor rejects writable production roots", { skip: process.platform !== "win32" }, async () => {
+  const result = await runProcess({
+    command: supervisor,
+    args: ["--production-check", process.cwd(), path.resolve("native/win32-x64"), path.resolve("test/fixtures/runtime")],
+    cwd: process.cwd(),
+    env: process.env,
+    timeoutMs: 5_000,
+  });
+  assert.equal(result.exitCode, 78, result.stderr);
+  assert.match(result.stdout, /^SUPERVISOR_PRODUCTION_CHECK 1 /);
+  assert.match(result.stdout, /work_writable=1/);
+  assert.match(result.stdout, /executable_writable=1/);
+  assert.match(result.stdout, /template_writable=1/);
+  assert.equal(result.stderr, "");
+});

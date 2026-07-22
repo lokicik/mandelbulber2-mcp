@@ -21,6 +21,10 @@ function success(stdout = ""): ProcessResult {
   };
 }
 
+const productionHostCheck: ProcessExecutor = async () => success(
+  "SUPERVISOR_PRODUCTION_CHECK 1 elevated=0 filesystem=NTFS work_reparse=0 executable_reparse=0 template_reparse=0 work_writable=1 executable_writable=0 template_writable=0\n",
+);
+
 function png(width: number, height: number): Buffer {
   const bytes = Buffer.alloc(33);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
@@ -52,7 +56,7 @@ async function fixture(execute: ProcessExecutor): Promise<{
     executableSha256: createHash("sha256").update("reviewed-fake").digest("hex"),
     capabilityProfile: "production",
   };
-  const tools = await ToolService.create(config, execute);
+  const tools = await ToolService.create(config, execute, productionHostCheck);
   const clone = await tools.clone({ templatePath: "templates/power2.fract", destinationName: "job-scene" });
   assert.ok(clone.scene);
   return {
@@ -368,7 +372,7 @@ test("production jobs require explicit enablement and use only administrator pol
     supervisorSha256,
     productionLimits: DEFAULT_PRODUCTION_LIMITS,
   };
-  const productionTools = await ToolService.create(productionConfig, execute);
+  const productionTools = await ToolService.create(productionConfig, execute, productionHostCheck);
   const jobs = await JobService.create(productionConfig, productionTools);
   try {
     const submitted = await jobs.submit({
@@ -428,7 +432,7 @@ test("scheduler permits two total renders but never two production renders", { s
     supervisorSha256,
     productionLimits: { ...DEFAULT_PRODUCTION_LIMITS, renderConcurrency: 2 },
   };
-  const tools = await ToolService.create(config, execute);
+  const tools = await ToolService.create(config, execute, productionHostCheck);
   const secondClone = await tools.clone({ templatePath: "templates/power2.fract", destinationName: "second-production-scene" });
   const previewClone = await tools.clone({ templatePath: "templates/power2.fract", destinationName: "parallel-preview-scene" });
   assert.ok(secondClone.scene);
