@@ -7,6 +7,7 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { CONFIG_ENV } from "../src/config.js";
+import { TOOL_NAMES } from "../src/contracts.js";
 import { SERVER_NAME, SERVER_VERSION } from "../src/server.js";
 
 function stringEnvironment(): Record<string, string> {
@@ -40,6 +41,14 @@ test("stdio server initializes and advertises tools", async () => {
     await client.connect(transport);
     assert.deepEqual(client.getServerVersion(), { name: SERVER_NAME, version: SERVER_VERSION });
     assert.notEqual(client.getServerCapabilities()?.tools, undefined);
+    const tools = await client.listTools();
+    assert.deepEqual(tools.tools.map((tool) => tool.name).sort(), [...TOOL_NAMES].sort());
+    const resources = await client.listResourceTemplates();
+    assert.deepEqual(resources.resourceTemplates.map((resource) => resource.uriTemplate).sort(), [
+      "mandelbulber://schema/{adapter}/{category}",
+      "mandelbulber://workspace/{workspaceId}/artifact/{artifactId}",
+      "mandelbulber://workspace/{workspaceId}/log/{logId}",
+    ].sort());
     await client.ping();
   } finally {
     await client.close();

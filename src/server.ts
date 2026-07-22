@@ -9,7 +9,7 @@ import { ToolService } from "./tool-service.js";
 import { registerTools } from "./tools.js";
 
 export const SERVER_NAME = "mandelbulber2-mcp" as const;
-export const SERVER_VERSION = "0.7.0" as const;
+export const SERVER_VERSION = "0.9.0" as const;
 
 const shutdownHooks = new WeakMap<McpServer, () => Promise<void>>();
 
