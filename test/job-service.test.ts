@@ -7,7 +7,7 @@ import test from "node:test";
 import { ADAPTER_ID } from "../src/adapters.js";
 import type { ServerConfig } from "../src/config.js";
 import { JobService } from "../src/job-service.js";
-import { JobStore, RenderJobRecordSchema } from "../src/job-store.js";
+import { JobStore, JobTransactionSchema, RenderJobRecordSchema } from "../src/job-store.js";
 import type { ProcessExecutor } from "../src/mandelbulber.js";
 import type { ProcessResult } from "../src/process-runner.js";
 import { ToolService } from "../src/tool-service.js";
@@ -226,6 +226,106 @@ test("restart recovery fails an interrupted job without acting on its stale PID"
     const status = await jobs.status({ jobId });
     assert.equal(status.job?.state, "failed");
     assert.equal(status.job?.diagnostics.some((diagnostic) => diagnostic.code === "JOB_INTERRUPTED"), true);
+  } finally {
+    await jobs.shutdown();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
+test("render submission is idempotent per workspace and rejects key reuse", async () => {
+  const execute: ProcessExecutor = async (request) => {
+    if (request.args[0] === "--version") return success("Mandelbulber 2.34\n");
+    await new Promise<void>((resolve) => request.signal?.addEventListener("abort", () => resolve(), { once: true }));
+    return success();
+  };
+  const context = await fixture(execute);
+  const jobs = await JobService.create(context.config, context.tools);
+  try {
+    const input = {
+      adapterId: ADAPTER_ID, scenePath: context.scenePath, expectedSha256: context.sceneSha256,
+      expectedRevision: 0, width: 64, height: 48, outputName: "idempotent", idempotencyKey: "request-1",
+    } as const;
+    const first = await jobs.submit(input);
+    const repeated = await jobs.submit(input);
+    assert.equal(first.ok, true);
+    assert.equal(repeated.ok, true, JSON.stringify(repeated.diagnostics));
+    assert.equal(repeated.job?.jobId, first.job?.jobId);
+    const conflict = await jobs.submit({ ...input, width: 65 });
+    assert.equal(conflict.ok, false);
+    assert.equal(conflict.diagnostics[0]?.code, "JOB_IDEMPOTENCY_CONFLICT");
+    if (first.job !== undefined) await jobs.cancel({ jobId: first.job.jobId });
+  } finally {
+    await jobs.shutdown();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
+async function seedTransaction(context: Awaited<ReturnType<typeof fixture>>, validHash: boolean) {
+  const store = await JobStore.create(context.tools.policy);
+  const workspaceId = context.scenePath.split("/")[1] as string;
+  const jobId = randomUUID();
+  const operationId = randomUUID();
+  const outputName = `transaction-${jobId}`;
+  const logicalPath = `workspaces/${workspaceId}/output/${outputName}.png`;
+  const bytes = png(64, 48);
+  await writeFile(context.tools.policy.managedPath(logicalPath), bytes);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const record = RenderJobRecordSchema.parse({
+    recordVersion: 2, requestSha256: "b".repeat(64), submissionOperationId: operationId,
+    jobId, workspaceId, state: "running", progress: { phase: "rendering", percent: 5 },
+    adapterId: ADAPTER_ID, capabilityProfile: "production",
+    scene: { path: context.scenePath, sha256: context.sceneSha256, revision: 0 },
+    request: { width: 64, height: 48, outputName, format: "png", timeoutMs: 120_000 },
+    createdAt: new Date().toISOString(), startedAt: new Date().toISOString(),
+    cancellationRequested: false, diagnostics: [],
+    fixedArgv: ["--nogui", "--no-cli-color", "--format", "png", "--res", "64x48", "--output", "x", "--logfilepath", "y", "z"],
+    executableSha256: context.config.executableSha256, runningPid: 99_999,
+  });
+  await store.create(record);
+  const artifact = {
+    artifactId: randomUUID(), kind: "image" as const, logicalPath,
+    sha256: validHash ? sha256 : "c".repeat(64), sizeBytes: bytes.length,
+    mediaType: "image/png" as const, createdAt: new Date().toISOString(),
+    sceneSha256: context.sceneSha256, width: 64, height: 48,
+    producer: { kind: "job" as const, jobId, operationId },
+  };
+  await store.createTransaction(JobTransactionSchema.parse({
+    transactionVersion: 1, state: "prepared", jobId, workspaceId,
+    sceneSha256: context.sceneSha256, artifacts: [artifact], createdAt: new Date().toISOString(),
+  }));
+  return { store, jobId, workspaceId };
+}
+
+test("restart recovery commits a verified prepared artifact exactly once", async () => {
+  const context = await fixture(async (request) => request.args[0] === "--version" ? success("Mandelbulber 2.34\n") : success());
+  const seeded = await seedTransaction(context, true);
+  const jobs = await JobService.create(context.config, context.tools);
+  try {
+    const status = await jobs.status({ jobId: seeded.jobId });
+    assert.equal(status.job?.state, "succeeded");
+    assert.equal((await context.tools.foundation.status(seeded.workspaceId)).artifactCount, 1);
+    assert.equal((await seeded.store.listTransactions()).length, 0);
+  } finally {
+    await jobs.shutdown();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
+test("restart recovery quarantines contradictory artifact transactions", async () => {
+  const context = await fixture(async (request) => request.args[0] === "--version" ? success("Mandelbulber 2.34\n") : success());
+  const seeded = await seedTransaction(context, false);
+  const jobs = await JobService.create(context.config, context.tools);
+  try {
+    const status = await jobs.status({ jobId: seeded.jobId });
+    assert.equal(status.job?.state, "failed");
+    assert.equal(status.job?.diagnostics.at(-1)?.code, "JOB_TRANSACTION_FAILED");
+    assert.equal((await context.tools.foundation.status(seeded.workspaceId)).state, "quarantined");
+    const patch = await context.tools.patch({
+      scenePath: context.scenePath, expectedSha256: context.sceneSha256,
+      edits: [{ section: "main_parameters", name: "detail_level", value: 1 }],
+    });
+    assert.equal(patch.ok, false);
+    assert.equal(patch.diagnostics[0]?.code, "WORKSPACE_QUARANTINED");
   } finally {
     await jobs.shutdown();
     await rm(context.root, { recursive: true, force: true });

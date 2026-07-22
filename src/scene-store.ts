@@ -138,7 +138,7 @@ export class SceneStore {
     if (scene.sha256 !== expectedSha256) throw new Error("PATCH_STALE_HASH");
     const manifest = await readManifest(this.policy, workspaceId(scenePath));
     if (requireActive && manifest.manifestVersion === 2 && manifest.lifecycle.state !== "active") {
-      throw new Error("WORKSPACE_ARCHIVED");
+      throw new Error(manifest.lifecycle.state === "quarantined" ? "WORKSPACE_QUARANTINED" : "WORKSPACE_ARCHIVED");
     }
     if (manifest.scene.logicalPath !== scenePath || manifest.scene.currentSha256 !== scene.sha256) {
       throw new Error("VALIDATION_UNAPPROVED_DELTA");

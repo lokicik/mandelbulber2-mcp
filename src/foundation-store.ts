@@ -12,6 +12,7 @@ import type {
 import type { AdmittedFile, FilesystemPolicy } from "./fs-policy.js";
 import {
   readManifest,
+  ManifestArtifactSchema,
   replaceManifest,
   requireManifestV2,
   WorkspaceManifestV2Schema,
@@ -255,28 +256,56 @@ export class FoundationStore {
   async recordArtifacts(
     inputs: readonly Omit<ManifestArtifact, "artifactId" | "createdAt">[],
   ): Promise<readonly ManifestArtifact[]> {
-    if (inputs.length < 1 || inputs.length > 2) throw new Error("POLICY_QUOTA_EXCEEDED");
-    const workspaceId = inputs[0]?.logicalPath.split("/")[1];
+    const timestamp = new Date().toISOString();
+    return this.recordPreparedArtifacts(inputs.map((input) => ({
+      ...input, artifactId: randomUUID(), createdAt: timestamp,
+    } satisfies ManifestArtifact)));
+  }
+
+  async recordPreparedArtifacts(artifacts: readonly ManifestArtifact[]): Promise<readonly ManifestArtifact[]> {
+    if (artifacts.length < 1 || artifacts.length > 2) throw new Error("POLICY_QUOTA_EXCEEDED");
+    const workspaceId = artifacts[0]?.logicalPath.split("/")[1];
     if (workspaceId === undefined) throw new Error("PATH_INVALID_LOGICAL");
-    const sceneSha256 = inputs[0]?.sceneSha256;
-    for (const input of inputs) {
-      if (input.logicalPath.split("/")[1] !== workspaceId || input.sceneSha256 !== sceneSha256) {
+    const sceneSha256 = artifacts[0]?.sceneSha256;
+    for (const artifact of artifacts) {
+      ManifestArtifactSchema.parse(artifact);
+      if (artifact.logicalPath.split("/")[1] !== workspaceId || artifact.sceneSha256 !== sceneSha256) {
         throw new Error("VALIDATION_UNAPPROVED_DELTA");
       }
-      requireArtifactPath(input.logicalPath, workspaceId, input.kind);
+      requireArtifactPath(artifact.logicalPath, workspaceId, artifact.kind);
     }
     const current = requireManifestV2(await readManifest(this.policy, workspaceId));
+    if (current.lifecycle.state === "quarantined") throw new Error("WORKSPACE_QUARANTINED");
+    const existing = artifacts.map((artifact) => current.artifacts.find((item) => item.artifactId === artifact.artifactId));
+    if (existing.every((artifact) => artifact !== undefined)) {
+      if (existing.some((artifact, index) => JSON.stringify(artifact) !== JSON.stringify(artifacts[index]))) {
+        throw new Error("JOB_TRANSACTION_FAILED");
+      }
+      return existing as ManifestArtifact[];
+    }
+    if (existing.some((artifact) => artifact !== undefined)) throw new Error("JOB_TRANSACTION_FAILED");
     if (current.lifecycle.state !== "active") throw new Error("WORKSPACE_ARCHIVED");
     if (current.scene.currentSha256 !== sceneSha256) throw new Error("VALIDATION_UNAPPROVED_DELTA");
-    const timestamp = new Date().toISOString();
-    const artifacts = inputs.map((input) => ({
-      ...input, artifactId: randomUUID(), createdAt: timestamp,
-    } satisfies ManifestArtifact));
     const updated = WorkspaceManifestV2Schema.parse({
       ...current, artifacts: [...current.artifacts, ...artifacts],
     });
     await replaceManifest(this.policy, updated);
     return artifacts;
+  }
+
+  async quarantine(workspaceId: string): Promise<void> {
+    await withWorkspaceLock(workspaceId, async () => {
+      const current = requireManifestV2(await readManifest(this.policy, workspaceId));
+      if (current.lifecycle.state === "quarantined") return;
+      const updated = WorkspaceManifestV2Schema.parse({
+        ...current,
+        lifecycle: {
+          state: "quarantined", quarantinedAt: new Date().toISOString(),
+          quarantineReason: "job-transaction-conflict",
+        },
+      });
+      await replaceManifest(this.policy, updated);
+    });
   }
 
   async readArtifact(workspaceId: string, artifactId: string, expectedKind: "image" | "log"): Promise<{

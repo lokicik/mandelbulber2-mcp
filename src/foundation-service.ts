@@ -31,6 +31,7 @@ import { SceneStore } from "./scene-store.js";
 import { SceneControlStore } from "./scene-control.js";
 import { CameraControlStore } from "./camera-control.js";
 import { CameraSetOutputSchema, type CameraSetInput } from "./camera-contracts.js";
+import { JobStore } from "./job-store.js";
 import {
   SceneGetOutputSchema, ScenePatchOutputSchema,
   type SceneGetInput, type ScenePatchInput,
@@ -61,6 +62,7 @@ const SAFE_MESSAGES: Partial<Record<(typeof DIAGNOSTIC_CODES)[number], string>> 
   POLICY_UNSUPPORTED_CAPABILITY: "The requested adapter capability is not supported.",
   WORKSPACE_NOT_FOUND: "The managed workspace does not exist.",
   WORKSPACE_ARCHIVED: "The workspace lifecycle state does not permit this operation.",
+  WORKSPACE_QUARANTINED: "The workspace is quarantined after a transaction conflict.",
   WORKSPACE_STALE_REVISION: "The expected workspace revision is stale.",
   WORKSPACE_UPGRADE_REQUIRED: "This operation requires an explicit legacy-workspace upgrade.",
   WORKSPACE_DELETE_TOKEN_INVALID: "The deletion token is missing, expired, or invalid.",
@@ -93,6 +95,7 @@ export class FoundationService {
     readonly scenes: SceneStore,
     readonly audit: AuditLogger,
     readonly capabilityProfile: CapabilityProfile,
+    readonly jobs: JobStore,
   ) {
     this.store = new FoundationStore(policy, scenes);
     this.control = new SceneControlStore(scenes);
@@ -101,7 +104,10 @@ export class FoundationService {
 
   static async create(config: ServerConfig): Promise<FoundationService> {
     const policy = await FilesystemPolicy.create(config);
-    return new FoundationService(policy, new SceneStore(policy), new AuditLogger(policy), config.capabilityProfile ?? "preview");
+    const jobs = await JobStore.create(policy);
+    return new FoundationService(
+      policy, new SceneStore(policy), new AuditLogger(policy), config.capabilityProfile ?? "preview", jobs,
+    );
   }
 
   requireProfile(required: CapabilityProfile): void {
@@ -260,7 +266,9 @@ export class FoundationService {
           admitted.hash.length !== presented.length || !timingSafeEqual(admitted.hash, presented)) {
         throw new Error("WORKSPACE_DELETE_TOKEN_INVALID");
       }
+      if (await this.jobs.hasActiveWorkspace(input.workspaceId)) throw new Error("POLICY_BUSY");
       await this.store.deleteArchived(input.workspaceId);
+      await this.jobs.removeWorkspace(input.workspaceId);
       this.deletionTokens.delete(input.workspaceId);
       return WorkspaceDeleteOutputSchema.parse({
         ok: true, operationId, mandelbulberVersion: null, diagnostics: [],

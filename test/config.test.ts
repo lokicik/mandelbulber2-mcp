@@ -23,6 +23,7 @@ test("loads and freezes the minimum configuration", () => {
   assert.equal(config.executableRoot, undefined);
   assert.equal(config.executableSha256, undefined);
   assert.equal(config.capabilityProfile, "preview");
+  assert.equal(config.jobRetentionDays, 30);
   assert.equal(config.supervisor, undefined);
   assert.equal(Object.isFrozen(config), true);
 });
@@ -61,6 +62,17 @@ test("rejects incomplete supervisor configuration", () => {
   );
 });
 
+
+test("validates job retention days", () => {
+  const config = loadConfigFromEnvironment({
+    ...baseEnvironment(), [CONFIG_ENV.jobRetentionDays]: "90",
+  });
+  assert.equal(config.jobRetentionDays, 90);
+  assert.throws(
+    () => loadConfigFromEnvironment({ ...baseEnvironment(), [CONFIG_ENV.jobRetentionDays]: "0" }),
+    (error: unknown) => error instanceof ConfigurationError && error.code === "CONFIG_INVALID_LIMIT",
+  );
+});
 test("rejects missing required roots without echoing path values", () => {
   assert.throws(
     () => loadConfigFromEnvironment({}),

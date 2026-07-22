@@ -12,6 +12,7 @@ export const RenderSubmitInputSchema = z.object({
   expectedSha256: Sha256Schema,
   expectedRevision: z.int().nonnegative(),
   width: z.int().min(POLICY.previewMinDimension).max(POLICY.previewMaxDimension).default(POLICY.previewDefaultWidth),
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
   height: z.int().min(POLICY.previewMinDimension).max(POLICY.previewMaxDimension).default(POLICY.previewDefaultHeight),
   outputName: SafeBasenameSchema,
 }).strict().superRefine((input, context) => {

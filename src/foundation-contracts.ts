@@ -95,7 +95,7 @@ export const WorkspaceSummarySchema = z.object({
   workspaceId: WorkspaceIdSchema,
   manifestVersion: z.union([z.literal(1), z.literal(2)]),
   adapterId: z.literal(ADAPTER_ID).nullable(),
-  state: z.enum(["active", "archived", "legacy"]),
+  state: z.enum(["active", "archived", "quarantined", "legacy"]),
   scenePath: ManagedScenePathSchema,
   sceneSha256: Sha256Schema,
   revision: z.int().nonnegative(),

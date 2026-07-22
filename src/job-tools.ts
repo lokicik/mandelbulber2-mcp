@@ -25,7 +25,7 @@ export function registerJobTools(server: McpServer, service: JobService): void {
     description: "Persist and schedule one bounded CPU PNG still under the administrator production capability ceiling.",
     inputSchema: RenderSubmitInputSchema,
     outputSchema: RenderSubmitOutputSchema,
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async (input) => response(await service.submit(input)));
 
   server.registerTool("render_status", {

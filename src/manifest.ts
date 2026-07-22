@@ -53,6 +53,11 @@ export const ManifestArtifactSchema = z.object({
   mediaType: z.enum(["image/png", "text/plain"]),
   createdAt: z.iso.datetime({ offset: true }),
   sceneSha256: Sha256Schema,
+  producer: z.object({
+    kind: z.literal("job"),
+    jobId: z.uuid(),
+    operationId: z.uuid(),
+  }).strict().optional(),
   width: z.int().positive().optional(),
   height: z.int().positive().optional(),
 }).strict();
@@ -63,8 +68,10 @@ export const WorkspaceManifestV2Schema = ManifestCoreSchema.extend({
   catalogVersion: z.literal(CATALOG_VERSION),
   capabilityProfile: z.literal("preview"),
   lifecycle: z.object({
-    state: z.enum(["active", "archived"]),
+    state: z.enum(["active", "archived", "quarantined"]),
     archivedAt: z.iso.datetime({ offset: true }).optional(),
+    quarantinedAt: z.iso.datetime({ offset: true }).optional(),
+    quarantineReason: z.enum(["job-transaction-conflict"]).optional(),
   }).strict(),
   artifacts: z.array(ManifestArtifactSchema).max(1_000),
 }).strict();

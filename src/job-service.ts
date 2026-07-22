@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ADAPTER_ID, profileAllows } from "./adapters.js";
 import { AuditLogger } from "./audit-log.js";
@@ -16,8 +16,11 @@ import {
   type RenderStatusInput,
   type RenderSubmitInput,
 } from "./job-contracts.js";
-import { JobStore, RenderJobRecordSchema, type RenderJobRecord } from "./job-store.js";
+import {
+  JobStore, JobTransactionSchema, RenderJobRecordSchema, type RenderJobRecord,
+} from "./job-store.js";
 import type { ManifestArtifact } from "./manifest.js";
+import { verifyPng } from "./png.js";
 import type { ToolService } from "./tool-service.js";
 import { withWorkspaceLock } from "./workspace-lock.js";
 
@@ -34,6 +37,9 @@ const SAFE_MESSAGES: Partial<Record<(typeof DIAGNOSTIC_CODES)[number], string>> 
   JOB_NOT_CANCELLABLE: "The render job is already terminal and cannot be cancelled.",
   JOB_INTERRUPTED: "The server recovered an interrupted render job. Its stale process identifier was not reused for termination.",
   JOB_PERSISTENCE_FAILED: "The render job record failed strict persistence validation.",
+  JOB_TRANSACTION_FAILED: "The render transaction could not be reconciled safely.",
+  JOB_IDEMPOTENCY_CONFLICT: "The idempotency key was already used for a different request.",
+  WORKSPACE_QUARANTINED: "The workspace is quarantined after a transaction conflict.",
   ARTIFACT_UNEXPECTED_FILE: "The requested job output name is already reserved or present.",
 };
 
@@ -46,10 +52,27 @@ function diagnosticFromError(error: unknown): Diagnostic {
 }
 
 function publicJob(record: RenderJobRecord): PublicRenderJob {
-  const { recordVersion: _recordVersion, fixedArgv: _fixedArgv, executableSha256: _hash, runningPid: _pid, ...value } = record;
+  if (record.recordVersion === 2) {
+    const {
+      recordVersion: _recordVersion, fixedArgv: _fixedArgv, executableSha256: _hash,
+      runningPid: _pid, requestSha256: _requestHash, idempotencyKey: _key,
+      submissionOperationId: _operationId, ...value
+    } = record;
+    return PublicRenderJobSchema.parse(value);
+  }
+  const {
+    recordVersion: _recordVersion, fixedArgv: _fixedArgv,
+    executableSha256: _hash, runningPid: _pid, ...value
+  } = record;
   return PublicRenderJobSchema.parse(value);
 }
 
+function requestHash(input: RenderSubmitInput): string {
+  return createHash("sha256").update(JSON.stringify([
+    input.adapterId, input.scenePath, input.expectedSha256, input.expectedRevision,
+    input.width, input.height, input.outputName,
+  ])).digest("hex");
+}
 function processForJob(process: NonNullable<Awaited<ReturnType<ToolService["render"]>>["process"]>) {
   return {
     started: process.started,
@@ -81,6 +104,7 @@ export class JobService {
 
   static async create(config: ServerConfig, renderService: ToolService): Promise<JobService> {
     const store = await JobStore.create(renderService.policy);
+    await store.pruneTerminal(Date.now() - (config.jobRetentionDays ?? 30) * 86_400_000);
     const service = new JobService(config, renderService, store, new AuditLogger(renderService.policy));
     await service.recover();
     service.schedule();
@@ -121,11 +145,24 @@ export class JobService {
       const admitted = await this.renderService.scenes.requireProvenance(input.scenePath, input.expectedSha256);
       if (admitted.manifest.scene.revision !== input.expectedRevision) throw new Error("WORKSPACE_STALE_REVISION");
       const workspaceId = admitted.manifest.workspaceId;
+      const normalizedHash = requestHash(input);
+      const jobs = await this.store.list();
+      if (input.idempotencyKey !== undefined) {
+        const prior = jobs.find((job) =>
+          job.recordVersion === 2 && job.workspaceId === workspaceId && job.idempotencyKey === input.idempotencyKey);
+        if (prior !== undefined) {
+          if (prior.recordVersion !== 2) throw new Error("JOB_PERSISTENCE_FAILED");
+          if (prior.requestSha256 !== normalizedHash) throw new Error("JOB_IDEMPOTENCY_CONFLICT");
+          return RenderSubmitOutputSchema.parse({
+            ok: true, operationId, mandelbulberVersion: "2.34", diagnostics: [], job: publicJob(prior),
+          });
+        }
+      }
       const output = `${input.outputName}.png`;
       const log = `${input.outputName}.log`;
       const existing = await this.renderService.policy.listWorkspaceOutput(workspaceId);
       if (existing.includes(output) || existing.includes(log)) throw new Error("ARTIFACT_UNEXPECTED_FILE");
-      for (const job of await this.store.list()) {
+      for (const job of jobs) {
         if ((job.state === "queued" || job.state === "running") && job.workspaceId === workspaceId && job.request.outputName === input.outputName) {
           throw new Error("ARTIFACT_UNEXPECTED_FILE");
         }
@@ -134,7 +171,7 @@ export class JobService {
       const outputAbsolute = this.renderService.policy.managedPath(`workspaces/${workspaceId}/output/${output}`);
       const logAbsolute = this.renderService.policy.managedPath(`workspaces/${workspaceId}/output/${log}`);
       const record = RenderJobRecordSchema.parse({
-        recordVersion: 1,
+        recordVersion: 2,
         jobId,
         workspaceId,
         state: "queued",
@@ -155,6 +192,9 @@ export class JobService {
         ],
         executableSha256: this.config.executableSha256,
         runningPid: null,
+        requestSha256: normalizedHash,
+        ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
+        submissionOperationId: operationId,
       });
       await this.store.create(record);
       this.queue.push(jobId);
@@ -285,6 +325,7 @@ export class JobService {
     this.controllers.set(jobId, controller);
     let pidPersistence = Promise.resolve();
     let artifactAdmitted = false;
+    let transactionPrepared = false;
     try {
       const result = await this.renderService.render({
         scenePath: record.scene.path,
@@ -323,23 +364,40 @@ export class JobService {
           });
         } else if (result.ok && result.artifacts?.[0] !== undefined) {
           const rendered = result.artifacts[0];
-          const inputs: Array<Omit<ManifestArtifact, "artifactId" | "createdAt">> = [{
+          const timestamp = new Date().toISOString();
+          const producer = {
+            kind: "job" as const,
+            jobId: record.jobId,
+            operationId: record.recordVersion === 2 ? record.submissionOperationId : randomUUID(),
+          };
+          const artifacts: ManifestArtifact[] = [{
+            artifactId: randomUUID(), createdAt: timestamp, producer,
             kind: "image", logicalPath: rendered.path, sha256: rendered.sha256,
             sizeBytes: rendered.sizeBytes, mediaType: "image/png", sceneSha256: record.scene.sha256,
             width: rendered.width, height: rendered.height,
           }];
           if (result.process?.logPath !== undefined) {
             const log = await this.renderService.policy.readManaged(result.process.logPath);
-            inputs.push({
+            artifacts.push({
+              artifactId: randomUUID(), createdAt: timestamp, producer,
               kind: "log", logicalPath: result.process.logPath, sha256: log.sha256,
               sizeBytes: log.bytes.length, mediaType: "text/plain", sceneSha256: record.scene.sha256,
             });
           }
+          let transaction = JobTransactionSchema.parse({
+            transactionVersion: 1, state: "prepared", jobId: record.jobId,
+            workspaceId: record.workspaceId, sceneSha256: record.scene.sha256,
+            artifacts, createdAt: timestamp,
+          });
+          await this.store.createTransaction(transaction);
+          transactionPrepared = true;
           const admitted = await withWorkspaceLock(record.workspaceId, () =>
-            this.renderService.foundation.recordArtifacts(inputs));
-          const image = admitted.find((artifact) => artifact.kind === "image");
-          if (image === undefined) throw new Error("JOB_PERSISTENCE_FAILED");
+            this.renderService.foundation.recordPreparedArtifacts(artifacts));
           artifactAdmitted = true;
+          transaction = JobTransactionSchema.parse({ ...transaction, state: "manifest-committed" });
+          await this.store.replaceTransaction(transaction);
+          const image = admitted.find((artifact) => artifact.kind === "image");
+          if (image === undefined) throw new Error("JOB_TRANSACTION_FAILED");
           record = RenderJobRecordSchema.parse({
             ...record, state: "succeeded", progress: { phase: "complete", percent: 100 },
             completedAt: new Date().toISOString(), runningPid: null,
@@ -358,6 +416,9 @@ export class JobService {
           });
         }
         await this.store.replace(record);
+        if (record.state === "succeeded" && transactionPrepared) {
+          await this.store.deleteTransaction(record.jobId).catch(() => undefined);
+        }
       });
     } catch (error) {
       await pidPersistence.catch(() => undefined);
@@ -376,12 +437,67 @@ export class JobService {
           diagnostics: [...record.diagnostics, diagnostic].slice(0, 100),
         });
         await this.store.replace(record);
+
       });
     }
   }
+  private async reconcileTransactions(): Promise<void> {
+    for (const transaction of await this.store.listTransactions()) {
+      try {
+        let record = await this.store.read(transaction.jobId);
+        if (record.workspaceId !== transaction.workspaceId || record.scene.sha256 !== transaction.sceneSha256) {
+          throw new Error("JOB_TRANSACTION_FAILED");
+        }
+        for (const artifact of transaction.artifacts) {
+          const file = await this.renderService.policy.readManaged(artifact.logicalPath);
+          if (file.sha256 !== artifact.sha256 || file.bytes.length !== artifact.sizeBytes) {
+            throw new Error("JOB_TRANSACTION_FAILED");
+          }
+          if (artifact.kind === "image") verifyPng(file, record.request.width, record.request.height);
+        }
+        const admitted = await withWorkspaceLock(transaction.workspaceId, () =>
+          this.renderService.foundation.recordPreparedArtifacts(transaction.artifacts));
+        if (transaction.state === "prepared") {
+          await this.store.replaceTransaction(JobTransactionSchema.parse({
+            ...transaction, state: "manifest-committed",
+          }));
+        }
+        const image = admitted.find((artifact) => artifact.kind === "image");
+        if (image === undefined || image.width === undefined || image.height === undefined) {
+          throw new Error("JOB_TRANSACTION_FAILED");
+        }
+        record = RenderJobRecordSchema.parse({
+          ...record, state: "succeeded", progress: { phase: "complete", percent: 100 },
+          completedAt: record.completedAt ?? new Date().toISOString(), runningPid: null,
+          artifact: {
+            artifactId: image.artifactId,
+            uri: `mandelbulber://workspace/${record.workspaceId}/artifact/${image.artifactId}`,
+            sha256: image.sha256, sizeBytes: image.sizeBytes, mediaType: "image/png",
+            width: image.width, height: image.height,
+          },
+        });
+        await this.store.replace(record);
+        await this.store.deleteTransaction(record.jobId);
+      } catch {
+        await this.renderService.foundation.quarantine(transaction.workspaceId).catch(() => undefined);
+        const record = await this.store.read(transaction.jobId).catch(() => undefined);
+        if (record !== undefined) {
+          await this.store.replace(RenderJobRecordSchema.parse({
+            ...record, state: "failed", progress: { phase: "failed", percent: 100 },
+            completedAt: record.completedAt ?? new Date().toISOString(), runningPid: null,
+            diagnostics: [...record.diagnostics, createDiagnostic(
+              "error", "JOB_TRANSACTION_FAILED", SAFE_MESSAGES.JOB_TRANSACTION_FAILED as string,
+            )].slice(0, 100),
+          })).catch(() => undefined);
+        }
+      }
+    }
+  }
   private async recover(): Promise<void> {
+    await this.reconcileTransactions();
     for (let record of await this.store.list()) {
       if (record.state === "running") {
+        await this.cleanupOutputs(record).catch(() => undefined);
         record = RenderJobRecordSchema.parse({
           ...record, state: "failed", progress: { phase: "failed", percent: 100 },
           completedAt: new Date().toISOString(), runningPid: null,

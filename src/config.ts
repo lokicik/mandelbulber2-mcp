@@ -14,6 +14,7 @@ export const CONFIG_ENV = {
   capabilityProfile: "MANDELBULBER_CAPABILITY_PROFILE",
   supervisor: "MANDELBULBER_SUPERVISOR",
   supervisorSha256: "MANDELBULBER_SUPERVISOR_SHA256",
+  jobRetentionDays: "MANDELBULBER_JOB_RETENTION_DAYS",
 } as const;
 
 export type ConfigurationErrorCode =
@@ -24,6 +25,7 @@ export type ConfigurationErrorCode =
   | "CONFIG_EXECUTABLE_OUTSIDE_ROOT"
   | "CONFIG_OVERLAPPING_ROOTS"
   | "CONFIG_INVALID_PROFILE"
+  | "CONFIG_INVALID_LIMIT"
   | "CONFIG_INCOMPLETE_SUPERVISOR";
 
 export class ConfigurationError extends Error {
@@ -45,6 +47,7 @@ export interface ServerConfig {
   readonly capabilityProfile?: CapabilityProfile;
   readonly supervisor?: string;
   readonly supervisorSha256?: string;
+  readonly jobRetentionDays?: number;
 }
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -115,6 +118,7 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
 
   const supervisorValue = optionalValue(environment, CONFIG_ENV.supervisor);
   const supervisorSha256 = optionalValue(environment, CONFIG_ENV.supervisorSha256)?.toLowerCase();
+  const retentionValue = optionalValue(environment, CONFIG_ENV.jobRetentionDays);
   if ((executableValue === undefined) !== (executableRootValue === undefined)) {
     throw new ConfigurationError(
       "CONFIG_INCOMPLETE_EXECUTABLE",
@@ -140,6 +144,14 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
     throw new ConfigurationError(
       "CONFIG_INCOMPLETE_EXECUTABLE",
       `${CONFIG_ENV.executableSha256} requires ${CONFIG_ENV.executable}.`,
+    );
+  }
+
+  const jobRetentionDays = retentionValue === undefined ? 30 : Number(retentionValue);
+  if (!Number.isSafeInteger(jobRetentionDays) || jobRetentionDays < 1 || jobRetentionDays > 3_650) {
+    throw new ConfigurationError(
+      "CONFIG_INVALID_LIMIT",
+      `${CONFIG_ENV.jobRetentionDays} must be an integer between 1 and 3650.`,
     );
   }
 
@@ -177,6 +189,7 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
     templateRoot,
     workRoot,
     capabilityProfile,
+    jobRetentionDays,
     ...(supervisorValue === undefined || supervisorSha256 === undefined ? {} : {
       supervisor: requireAbsolutePath(supervisorValue, CONFIG_ENV.supervisor),
       supervisorSha256,
