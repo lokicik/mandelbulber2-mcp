@@ -292,6 +292,64 @@ On restart, queued jobs may resume from frame zero. Jobs observed in `rendering`
 5. `test: verify real 10 second animation workflow`
 6. `docs: document finite animation preview release`
 
+## 0.11 complex animation extension
+
+Status: **planned**. This increment makes the finite renderer visually richer
+without widening the command, filesystem, codec, or code-execution boundary.
+The existing three animation tools and all 0.10 requests remain compatible.
+
+### Reviewed additions
+
+- Optional camera bank/roll at each camera keyframe, limited to `-45..45`
+  degrees. A track either supplies roll at every keyframe or at none; omitted
+  roll retains the 0.10 camera-orientation behavior.
+- Optional light `size` (`0..1000`) and `visibility` (`0..100`) tracks. Each
+  property is all-or-none across one light's timeline and may target only an
+  already defined, unique, unscripted light ID 1–5.
+- Optional material `reflectance` (`0..1`), `specular` (`0..100`), and
+  `specularWidth` (`0.0001..10`) tracks. Each property is all-or-none and may
+  target only an already defined, unique, unscripted material ID 1–64.
+- Optional Mandelbulb `power` morph tracks for unique formula slots 1–9,
+  limited to `1..16`. The matching `formula_N` record must already exist and
+  select reviewed Mandelbulb ID `2`; the matching `[fractal_N] power` record
+  must exist exactly once and be unscripted. Formula identity never changes
+  during an animation.
+
+All new continuous values use the existing deterministic `linear` or
+`smoothstep` interpolation. Every property is serialized using the original
+record's decimal-comma style. The canonical scene is still immutable; only
+ephemeral frame scenes receive the sampled values.
+
+### Explicit non-goals
+
+The increment does not add arbitrary parameter names, formula switching,
+formula morph types other than Mandelbulb power, gradients, textures, assets,
+transparency/refraction, render-quality changes per frame, audio, FFmpeg
+options, native Mandelbulber animation tables, scripts, or custom formula code.
+
+### Verification gates
+
+1. strict schemas reject partial optional-property timelines, duplicate formula
+   slots, non-Mandelbulb slots, scripts, duplicates, and out-of-range values;
+2. endpoint/midpoint tests prove deterministic roll, light, material, and power
+   interpolation;
+3. byte-diff tests prove unrelated scene bytes, ordering, comments, and locale
+   remain unchanged;
+4. old 0.10 animation requests and persisted records continue to parse and run;
+5. cancellation, restart recovery, MP4 verification, and resource admission
+   retain their existing tests;
+6. exact Mandelbulber 2.34 renders a new 10-second, 120-frame animation using
+   camera roll, two richer lights, material highlights, and Mandelbulb power
+   morphing; FFprobe and opaque-resource hashes must agree.
+
+### Planned commit sequence
+
+1. `docs: plan complex finite animation controls`
+2. `feat: animate reviewed Mandelbulb power`
+3. `feat: add cinematic camera and surface tracks`
+4. `test: render complex morphing animation`
+5. `docs: release complex animations in 0.11`
+
 ## Post-1.0 roadmap
 
 ### 1.1 — approved external assets
