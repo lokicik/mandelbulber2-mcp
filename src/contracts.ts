@@ -25,6 +25,9 @@ export const TOOL_NAMES = [
   "render_submit",
   "render_status",
   "render_cancel",
+  "animation_submit",
+  "animation_status",
+  "animation_cancel",
 ] as const;
 
 export const ToolNameSchema = z.enum(TOOL_NAMES);
@@ -219,6 +222,11 @@ export const DIAGNOSTIC_CODES = [
   "SUPERVISOR_UNAVAILABLE",
   "SUPERVISOR_IDENTITY_CHANGED",
   "SUPERVISOR_HOST_UNSAFE",
+  "ENCODER_UNAVAILABLE",
+  "ENCODER_IDENTITY_CHANGED",
+  "ARTIFACT_INVALID_MP4",
+  "ARTIFACT_VIDEO_MISMATCH",
+  "ANIMATION_INTERRUPTED",
   "INTERNAL_FAILURE",
 ] as const;
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ManagedScenePathSchema } from "./contracts.js";
+import { ADAPTER_ID } from "./adapters.js";
+import { BaseResultSchema, DiagnosticSchema, ManagedScenePathSchema, POLICY } from "./contracts.js";
 
 export const ANIMATION_POLICY = Object.freeze({
   minimumDurationSeconds: 1,
@@ -74,16 +75,7 @@ function validateTimeline(
   }
 }
 
-export const AnimationSubmitInputSchema = z.object({
-  scenePath: ManagedScenePathSchema,
-  expectedSha256: Sha256Schema,
-  expectedRevision: z.int().nonnegative(),
-  outputName: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/),
-  width: z.int().min(ANIMATION_POLICY.minimumDimension).max(ANIMATION_POLICY.maximumDimension),
-  height: z.int().min(ANIMATION_POLICY.minimumDimension).max(ANIMATION_POLICY.maximumDimension),
-  durationSeconds: z.number().finite().min(ANIMATION_POLICY.minimumDurationSeconds).max(ANIMATION_POLICY.maximumDurationSeconds),
-  fps: z.int().min(ANIMATION_POLICY.minimumFps).max(ANIMATION_POLICY.maximumFps),
-  idempotencyKey: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
+export const AnimationTimelineSchema = z.object({
   camera: z.object({
     easing: EasingSchema.default("smoothstep"),
     keyframes: z.array(CameraKeyframeSchema).min(2).max(ANIMATION_POLICY.maximumKeyframesPerTrack),
@@ -98,6 +90,18 @@ export const AnimationSubmitInputSchema = z.object({
     easing: EasingSchema.default("smoothstep"),
     keyframes: z.array(MaterialKeyframeSchema).min(2).max(ANIMATION_POLICY.maximumKeyframesPerTrack),
   }).strict()).max(ANIMATION_POLICY.maximumMaterials).default([]),
+}).strict();
+
+export const AnimationSubmitInputSchema = AnimationTimelineSchema.extend({
+  scenePath: ManagedScenePathSchema,
+  expectedSha256: Sha256Schema,
+  expectedRevision: z.int().nonnegative(),
+  outputName: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/),
+  width: z.int().min(ANIMATION_POLICY.minimumDimension).max(ANIMATION_POLICY.maximumDimension),
+  height: z.int().min(ANIMATION_POLICY.minimumDimension).max(ANIMATION_POLICY.maximumDimension),
+  durationSeconds: z.number().finite().min(ANIMATION_POLICY.minimumDurationSeconds).max(ANIMATION_POLICY.maximumDurationSeconds),
+  fps: z.int().min(ANIMATION_POLICY.minimumFps).max(ANIMATION_POLICY.maximumFps),
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
 }).strict().superRefine((input, context) => {
   if (input.width % 2 !== 0 || input.height % 2 !== 0) {
     context.addIssue({ code: "custom", path: ["width"], message: "H.264 yuv420p dimensions must be even." });
@@ -125,3 +129,51 @@ export type AnimationEasing = z.infer<typeof EasingSchema>;
 export type AnimationCameraKeyframe = z.infer<typeof CameraKeyframeSchema>;
 export type AnimationLightKeyframe = z.infer<typeof LightKeyframeSchema>;
 export type AnimationMaterialKeyframe = z.infer<typeof MaterialKeyframeSchema>;
+
+export const AnimationStatusInputSchema = z.object({ jobId: z.uuid() }).strict();
+export const AnimationCancelInputSchema = AnimationStatusInputSchema;
+
+const ProcessSchema = z.object({
+  started: z.boolean(), exitCode: z.int().nullable(), durationMs: z.int().nonnegative(), timedOut: z.boolean(),
+  stdout: z.string().max(POLICY.maxCaptureBytes), stderr: z.string().max(POLICY.maxCaptureBytes),
+  stdoutTruncated: z.boolean(), stderrTruncated: z.boolean(),
+}).strict();
+
+export const PublicAnimationJobSchema = z.object({
+  jobId: z.uuid(), workspaceId: z.uuid(),
+  state: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]),
+  progress: z.object({
+    phase: z.enum(["queued", "rendering", "encoding", "verifying", "admitting", "complete", "failed", "cancelled"]),
+    percent: z.int().min(0).max(100), completedFrames: z.int().nonnegative(), totalFrames: z.int().positive(),
+  }).strict(),
+  adapterId: z.literal(ADAPTER_ID), capabilityProfile: z.literal("advanced"),
+  scene: z.object({ path: ManagedScenePathSchema, sha256: Sha256Schema, revision: z.int().nonnegative() }).strict(),
+  request: z.object({
+    width: z.int().min(ANIMATION_POLICY.minimumDimension).max(ANIMATION_POLICY.maximumDimension),
+    height: z.int().min(ANIMATION_POLICY.minimumDimension).max(ANIMATION_POLICY.maximumDimension),
+    durationSeconds: z.number().finite().min(ANIMATION_POLICY.minimumDurationSeconds).max(ANIMATION_POLICY.maximumDurationSeconds),
+    fps: z.int().min(ANIMATION_POLICY.minimumFps).max(ANIMATION_POLICY.maximumFps),
+    frameCount: z.int().positive().max(ANIMATION_POLICY.maximumFrames), outputName: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/),
+    cameraKeyframes: z.int().min(2).max(ANIMATION_POLICY.maximumKeyframesPerTrack),
+    lightIds: z.array(z.int().min(1).max(5)).max(ANIMATION_POLICY.maximumLights),
+    materialIds: z.array(z.int().min(1).max(64)).max(ANIMATION_POLICY.maximumMaterials),
+    format: z.literal("video/mp4"), timeoutMs: z.literal(ANIMATION_POLICY.wallTimeoutMs),
+  }).strict(),
+  createdAt: z.iso.datetime({ offset: true }), startedAt: z.iso.datetime({ offset: true }).optional(),
+  completedAt: z.iso.datetime({ offset: true }).optional(), cancellationRequested: z.boolean(),
+  diagnostics: z.array(DiagnosticSchema).max(100), process: ProcessSchema.optional(),
+  artifact: z.object({
+    artifactId: z.uuid(), uri: z.string().regex(/^mandelbulber:\/\/workspace\/[0-9a-f-]+\/artifact\/[0-9a-f-]+$/),
+    sha256: Sha256Schema, sizeBytes: z.int().positive().max(ANIMATION_POLICY.maximumMp4Bytes), mediaType: z.literal("video/mp4"),
+    width: z.int().positive(), height: z.int().positive(), durationMs: z.int().positive(),
+    fps: z.int().positive(), frameCount: z.int().positive(),
+  }).strict().optional(),
+}).strict();
+
+export const AnimationSubmitOutputSchema = BaseResultSchema.extend({ job: PublicAnimationJobSchema.optional() }).strict();
+export const AnimationStatusOutputSchema = AnimationSubmitOutputSchema;
+export const AnimationCancelOutputSchema = AnimationSubmitOutputSchema;
+
+export type AnimationStatusInput = z.infer<typeof AnimationStatusInputSchema>;
+export type AnimationCancelInput = z.infer<typeof AnimationCancelInputSchema>;
+export type PublicAnimationJob = z.infer<typeof PublicAnimationJobSchema>;

@@ -1,4 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { AnimationService } from "./animation-service.js";
+import { registerAnimationTools } from "./animation-tools.js";
 import type { ServerConfig } from "./config.js";
 import { FoundationService } from "./foundation-service.js";
 import { registerFoundationTools } from "./foundation-tools.js";
@@ -28,11 +30,13 @@ export async function createMcpServer(config: ServerConfig): Promise<McpServer> 
   const toolService = await ToolService.create(config);
   const foundationService = await FoundationService.create(config);
   const jobService = await JobService.create(config, toolService);
+  const animationService = await AnimationService.create(config, toolService);
   registerTools(server, toolService);
   registerFoundationTools(server, foundationService);
   registerJobTools(server, jobService);
+  registerAnimationTools(server, animationService);
   registerResources(server, foundationService);
-  shutdownHooks.set(server, () => jobService.shutdown());
-  server.server.onclose = () => { void jobService.shutdown(); };
+  shutdownHooks.set(server, async () => { await Promise.all([jobService.shutdown(), animationService.shutdown()]); });
+  server.server.onclose = () => { void Promise.all([jobService.shutdown(), animationService.shutdown()]); };
   return server;
 }

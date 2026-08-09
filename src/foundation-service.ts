@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { AnimationStore } from "./animation-store.js";
 import { z } from "zod";
 import { ADAPTER_ID, CATALOG_VERSION, descriptorCatalog, profileAllows, type CapabilityProfile } from "./adapters.js";
 import { AuditLogger } from "./audit-log.js";
@@ -104,6 +105,7 @@ export class FoundationService {
     readonly audit: AuditLogger,
     readonly capabilityProfile: CapabilityProfile,
     readonly jobs: JobStore,
+    readonly animations: AnimationStore,
   ) {
     this.store = new FoundationStore(policy, scenes);
     this.control = new SceneControlStore(scenes);
@@ -114,8 +116,9 @@ export class FoundationService {
   static async create(config: ServerConfig): Promise<FoundationService> {
     const policy = await FilesystemPolicy.create(config);
     const jobs = await JobStore.create(policy);
+    const animations = await AnimationStore.create(policy);
     return new FoundationService(
-      policy, new SceneStore(policy), new AuditLogger(policy), config.capabilityProfile ?? "preview", jobs,
+      policy, new SceneStore(policy), new AuditLogger(policy), config.capabilityProfile ?? "preview", jobs, animations,
     );
   }
 
@@ -318,9 +321,10 @@ export class FoundationService {
           admitted.hash.length !== presented.length || !timingSafeEqual(admitted.hash, presented)) {
         throw new Error("WORKSPACE_DELETE_TOKEN_INVALID");
       }
-      if (await this.jobs.hasActiveWorkspace(input.workspaceId)) throw new Error("POLICY_BUSY");
+      if (await this.jobs.hasActiveWorkspace(input.workspaceId) || await this.animations.hasActiveWorkspace(input.workspaceId)) throw new Error("POLICY_BUSY");
       await this.store.deleteArchived(input.workspaceId);
       await this.jobs.removeWorkspace(input.workspaceId);
+      await this.animations.removeWorkspace(input.workspaceId);
       this.deletionTokens.delete(input.workspaceId);
       return WorkspaceDeleteOutputSchema.parse({
         ok: true, operationId, mandelbulberVersion: null, diagnostics: [],
