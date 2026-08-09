@@ -47,6 +47,17 @@ function encode(value: unknown, schema: { parse(input: unknown): unknown }): Buf
   return Buffer.from(`${JSON.stringify(schema.parse(value), null, 2)}\n`, "utf8");
 }
 
+async function replaceByRename(temporary: string, destination: string): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    try { await rename(temporary, destination); return; }
+    catch (error) {
+      const code = error instanceof Error && "code" in error ? String(error.code) : "";
+      if (!["EPERM", "EACCES", "EBUSY"].includes(code) || attempt === 19) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 5 * (attempt + 1)));
+    }
+  }
+}
+
 export class JobStore {
   private writeTail: Promise<void> = Promise.resolve();
 
@@ -133,7 +144,7 @@ export class JobStore {
         throw new Error("JOB_PERSISTENCE_FAILED");
       }
     } finally { await handle.close(); }
-    try { await rename(temporary, destination); }
+    try { await replaceByRename(temporary, destination); }
     catch (error) { await rm(temporary, { force: true }); throw error; }
   }
 
