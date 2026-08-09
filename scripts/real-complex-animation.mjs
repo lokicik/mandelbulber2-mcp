@@ -32,7 +32,7 @@ const transport = new StdioClientTransport({
   command: process.execPath, args: [fileURLToPath(new URL("../dist/src/index.js", import.meta.url))],
   cwd: process.cwd(), env: environment, stderr: "pipe",
 });
-const client = new Client({ name: "mandelbulber-real-complex-animation", version: "0.10.0" });
+const client = new Client({ name: "mandelbulber-real-complex-animation", version: "0.11.0" });
 
 try {
   await client.connect(transport);
