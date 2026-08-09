@@ -1,4 +1,4 @@
-import { deriveCameraOrientation, type Vector3 } from "./camera-control.js";
+import { deriveCameraOrientation, deriveCameraOrientationWithRoll, type Vector3 } from "./camera-control.js";
 import {
   AnimationSubmitInputSchema,
   type AnimationEasing,
@@ -11,13 +11,15 @@ type Rgb = readonly [number, number, number];
 export interface SampledAnimationFrame {
   readonly index: number;
   readonly time: number;
-  readonly camera: { readonly position: Vector3; readonly target: Vector3; readonly fov: number };
+  readonly camera: { readonly position: Vector3; readonly target: Vector3; readonly fov: number; readonly rollDegrees?: number };
   readonly lights: readonly {
     readonly lightId: number; readonly position: Vector3; readonly intensity: number; readonly color: Rgb;
+    readonly size?: number; readonly visibility?: number;
   }[];
   readonly materials: readonly {
     readonly materialId: number; readonly surfaceColor: Rgb; readonly luminosity: number;
     readonly metallic: boolean; readonly surfaceRoughness: number;
+    readonly reflectance?: number; readonly specular?: number; readonly specularWidth?: number;
   }[];
   readonly formulas: readonly { readonly slot: number; readonly formula: "mandelbulb"; readonly power: number }[];
 }
@@ -47,6 +49,12 @@ function interpolateRgb(left: Rgb, right: Rgb, amount: number): Rgb {
   ];
 }
 
+function interpolateOptional(left: number | undefined, right: number | undefined, amount: number): number | undefined {
+  if (left === undefined && right === undefined) return undefined;
+  if (left === undefined || right === undefined) throw new Error("PATCH_INVALID_VALUE");
+  return interpolateNumber(left, right, amount);
+}
+
 function segment<T extends { readonly time: number }>(keyframes: readonly T[], time: number): {
   readonly left: T; readonly right: T; readonly rawAmount: number;
 } {
@@ -66,30 +74,42 @@ export function sampleAnimation(inputValue: AnimationSubmit, index: number): Sam
 
   const cameraSegment = segment(input.camera.keyframes, time);
   const cameraAmount = ease(cameraSegment.rawAmount, input.camera.easing);
+  const rollDegrees = interpolateOptional(cameraSegment.left.rollDegrees, cameraSegment.right.rollDegrees, cameraAmount);
   const camera = {
     position: interpolateVector(cameraSegment.left.position, cameraSegment.right.position, cameraAmount),
     target: interpolateVector(cameraSegment.left.target, cameraSegment.right.target, cameraAmount),
     fov: interpolateNumber(cameraSegment.left.fov, cameraSegment.right.fov, cameraAmount),
+    ...(rollDegrees === undefined ? {} : { rollDegrees }),
   };
   const lights = input.lights.map((track) => {
     const current = segment(track.keyframes, time);
     const amount = ease(current.rawAmount, track.easing);
+    const size = interpolateOptional(current.left.size, current.right.size, amount);
+    const visibility = interpolateOptional(current.left.visibility, current.right.visibility, amount);
     return {
       lightId: track.lightId,
       position: interpolateVector(current.left.position, current.right.position, amount),
       intensity: interpolateNumber(current.left.intensity, current.right.intensity, amount),
       color: interpolateRgb(current.left.color, current.right.color, amount),
+      ...(size === undefined ? {} : { size }),
+      ...(visibility === undefined ? {} : { visibility }),
     };
   });
   const materials = input.materials.map((track) => {
     const current = segment(track.keyframes, time);
     const amount = ease(current.rawAmount, track.easing);
+    const reflectance = interpolateOptional(current.left.reflectance, current.right.reflectance, amount);
+    const specular = interpolateOptional(current.left.specular, current.right.specular, amount);
+    const specularWidth = interpolateOptional(current.left.specularWidth, current.right.specularWidth, amount);
     return {
       materialId: track.materialId,
       surfaceColor: interpolateRgb(current.left.surfaceColor, current.right.surfaceColor, amount),
       luminosity: interpolateNumber(current.left.luminosity, current.right.luminosity, amount),
       metallic: amount >= 1 ? current.right.metallic : current.left.metallic,
       surfaceRoughness: interpolateNumber(current.left.surfaceRoughness, current.right.surfaceRoughness, amount),
+      ...(reflectance === undefined ? {} : { reflectance }),
+      ...(specular === undefined ? {} : { specular }),
+      ...(specularWidth === undefined ? {} : { specularWidth }),
     };
   });
   const formulas = input.formulas.map((track) => {
@@ -148,7 +168,9 @@ export function buildAnimationFrame(sceneBytes: Buffer, frame: SampledAnimationF
   const rotationRecord = recordExactlyOnce(parsed.records, "camera_rotation");
   const distanceRecord = recordExactlyOnce(parsed.records, "camera_distance_to_target");
   const fovRecord = recordExactlyOnce(parsed.records, "fov");
-  const orientation = deriveCameraOrientation(frame.camera.position, frame.camera.target, parseVector(topRecord));
+  const orientation = frame.camera.rollDegrees === undefined
+    ? deriveCameraOrientation(frame.camera.position, frame.camera.target, parseVector(topRecord))
+    : deriveCameraOrientationWithRoll(frame.camera.position, frame.camera.target, frame.camera.rollDegrees);
   const edits = [
     { section: "main_parameters", name: "camera", after: serializeVector(frame.camera.position, cameraRecord) },
     { section: "main_parameters", name: "target", after: serializeVector(frame.camera.target, targetRecord) },
@@ -168,6 +190,14 @@ export function buildAnimationFrame(sceneBytes: Buffer, frame: SampledAnimationF
       { section: "main_parameters", name: `${prefix}intensity`, after: serializeNumber(light.intensity, intensity) },
       { section: "main_parameters", name: `${prefix}color`, after: serializeRgb(light.color) },
     );
+    if (light.size !== undefined) {
+      const size = recordExactlyOnce(parsed.records, `${prefix}size`);
+      edits.push({ section: "main_parameters", name: `${prefix}size`, after: serializeNumber(light.size, size) });
+    }
+    if (light.visibility !== undefined) {
+      const visibility = recordExactlyOnce(parsed.records, `${prefix}visibility`);
+      edits.push({ section: "main_parameters", name: `${prefix}visibility`, after: serializeNumber(light.visibility, visibility) });
+    }
   }
   for (const material of frame.materials) {
     const prefix = `mat${material.materialId}_`;
@@ -182,6 +212,18 @@ export function buildAnimationFrame(sceneBytes: Buffer, frame: SampledAnimationF
       { section: "main_parameters", name: `${prefix}metallic`, after: material.metallic ? "true" : "false" },
       { section: "main_parameters", name: `${prefix}surface_roughness`, after: serializeNumber(material.surfaceRoughness, roughness) },
     );
+    if (material.reflectance !== undefined) {
+      const reflectance = recordExactlyOnce(parsed.records, `${prefix}reflectance`);
+      edits.push({ section: "main_parameters", name: `${prefix}reflectance`, after: serializeNumber(material.reflectance, reflectance) });
+    }
+    if (material.specular !== undefined) {
+      const specular = recordExactlyOnce(parsed.records, `${prefix}specular`);
+      edits.push({ section: "main_parameters", name: `${prefix}specular`, after: serializeNumber(material.specular, specular) });
+    }
+    if (material.specularWidth !== undefined) {
+      const specularWidth = recordExactlyOnce(parsed.records, `${prefix}specular_width`);
+      edits.push({ section: "main_parameters", name: `${prefix}specular_width`, after: serializeNumber(material.specularWidth, specularWidth) });
+    }
   }
   for (const formula of frame.formulas) {
     const selection = recordExactlyOnce(parsed.records, `formula_${formula.slot}`);

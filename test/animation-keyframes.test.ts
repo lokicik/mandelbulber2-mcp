@@ -3,7 +3,7 @@ import test from "node:test";
 import { AnimationSubmitInputSchema, type AnimationSubmit, type AnimationSubmitInput } from "../src/animation-contracts.js";
 import { buildAnimationFrame, sampleAnimation } from "../src/animation-keyframes.js";
 
-const scene = Buffer.from(`# Mandelbulber settings file\n# version 2.34\n# only modified parameters\n[main_parameters]\ncamera -2,-1 0 1;\ncamera_distance_to_target 2,0;\ncamera_rotation 0 0 0;\ncamera_top 0 0 1;\nformula_1 2;\nfov 50,0;\nlight1_is_defined true;\nlight1_position 1,0 0 2;\nlight1_intensity 1,0;\nlight1_color ffff ffff ffff;\nmat1_is_defined true;\nmat1_surface_color ffff 0000 0000;\nmat1_luminosity 0,0;\nmat1_metallic false;\nmat1_surface_roughness 0,2;\ntarget 0 0 0;\n[fractal_1]\npower 8;\n`);
+const scene = Buffer.from(`# Mandelbulber settings file\n# version 2.34\n# only modified parameters\n[main_parameters]\ncamera -2,-1 0 1;\ncamera_distance_to_target 2,0;\ncamera_rotation 0 0 0;\ncamera_top 0 0 1;\nformula_1 2;\nfov 50,0;\nlight1_is_defined true;\nlight1_position 1,0 0 2;\nlight1_intensity 1,0;\nlight1_color ffff ffff ffff;\nlight1_size 0,5;\nlight1_visibility 1,0;\nmat1_is_defined true;\nmat1_surface_color ffff 0000 0000;\nmat1_luminosity 0,0;\nmat1_metallic false;\nmat1_surface_roughness 0,2;\nmat1_reflectance 0,1;\nmat1_specular 4,0;\nmat1_specular_width 0,063;\ntarget 0 0 0;\n[fractal_1]\npower 8;\n`);
 
 function input(overrides: Partial<AnimationSubmitInput> = {}): AnimationSubmit {
   return AnimationSubmitInputSchema.parse({
@@ -44,6 +44,53 @@ test("animation contract rejects unsafe dimensions, frame counts, timelines, and
   assert.equal(AnimationSubmitInputSchema.safeParse({ ...input(), formulas: [{ ...formula, keyframes: [
     { time: 0, power: 0.5 }, { time: 2, power: 8 },
   ] }] }).success, false);
+  assert.equal(AnimationSubmitInputSchema.safeParse({ ...input(), camera: { easing: "linear", keyframes: [
+    { time: 0, position: [-2, 0, 1], target: [0, 0, 0], fov: 40, rollDegrees: 10 },
+    { time: 2, position: [2, 0, 3], target: [0, 1, 0], fov: 60 },
+  ] } }).success, false);
+  assert.equal(AnimationSubmitInputSchema.safeParse({ ...input(), lights: [{ lightId: 1, easing: "linear", keyframes: [
+    { time: 0, position: [1, 0, 2], intensity: 1, color: [65535, 0, 0], size: 0.5 },
+    { time: 2, position: [-1, 2, 4], intensity: 3, color: [0, 0, 65535] },
+  ] }] }).success, false);
+  assert.equal(AnimationSubmitInputSchema.safeParse({ ...input(), materials: [{ materialId: 1, easing: "linear", keyframes: [
+    { time: 0, surfaceColor: [65535, 0, 0], luminosity: 0, metallic: false, surfaceRoughness: 0.2, reflectance: 0.1 },
+    { time: 2, surfaceColor: [0, 65535, 0], luminosity: 2, metallic: true, surfaceRoughness: 0.8 },
+  ] }] }).success, false);
+});
+
+test("cinematic roll, light, and material fields interpolate and preserve locale style", () => {
+  const base = input();
+  const camera0 = base.camera.keyframes[0] as NonNullable<typeof base.camera.keyframes[0]>;
+  const camera1 = base.camera.keyframes[1] as NonNullable<typeof base.camera.keyframes[1]>;
+  const light0 = base.lights[0]?.keyframes[0] as NonNullable<(typeof base.lights)[number]["keyframes"][number]>;
+  const light1 = base.lights[0]?.keyframes[1] as NonNullable<(typeof base.lights)[number]["keyframes"][number]>;
+  const material0 = base.materials[0]?.keyframes[0] as NonNullable<(typeof base.materials)[number]["keyframes"][number]>;
+  const material1 = base.materials[0]?.keyframes[1] as NonNullable<(typeof base.materials)[number]["keyframes"][number]>;
+  const animation = input({
+    camera: { easing: "linear", keyframes: [
+      { ...camera0, rollDegrees: -20 },
+      { ...camera1, rollDegrees: 20 },
+    ] },
+    lights: [{ lightId: 1, easing: "linear", keyframes: [
+      { ...light0, size: 0.5, visibility: 1 },
+      { ...light1, size: 2.5, visibility: 4 },
+    ] }],
+    materials: [{ materialId: 1, easing: "linear", keyframes: [
+      { ...material0, reflectance: 0.1, specular: 4, specularWidth: 0.063 },
+      { ...material1, reflectance: 0.9, specular: 20, specularWidth: 0.5 },
+    ] }],
+  });
+  const first = sampleAnimation(animation, 0); const last = sampleAnimation(animation, 11);
+  assert.equal(first.camera.rollDegrees, -20); assert.equal(last.camera.rollDegrees, 20);
+  assert.equal(last.lights[0]?.size, 2.5); assert.equal(last.lights[0]?.visibility, 4);
+  assert.equal(last.materials[0]?.reflectance, 0.9); assert.equal(last.materials[0]?.specular, 20);
+  const result = buildAnimationFrame(scene, last).toString("utf8");
+  assert.match(result, /light1_size 2,5;/); assert.match(result, /light1_visibility 4;/);
+  assert.match(result, /mat1_reflectance 0,9;/); assert.match(result, /mat1_specular 20;/);
+  assert.match(result, /mat1_specular_width 0,5;/);
+  assert.doesNotMatch(result, /camera_top 0 0 1;/);
+  assert.throws(() => buildAnimationFrame(Buffer.from(scene.toString().replace("light1_size 0,5;\n", "")), last), /SCENE_DUPLICATE_RECORD/);
+  assert.throws(() => buildAnimationFrame(Buffer.from(scene.toString().replace("mat1_reflectance 0,1;", "mat1_reflectance 0,1;script;")), last), /VALIDATION_UNSAFE_CONTENT/);
 });
 
 test("reviewed Mandelbulb power tracks interpolate and patch only the selected fractal slot", () => {

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { ADAPTER_ID } from "../src/adapters.js";
-import { CameraControlStore, deriveCameraOrientation } from "../src/camera-control.js";
+import { CameraControlStore, deriveCameraOrientation, deriveCameraOrientationWithRoll } from "../src/camera-control.js";
 import type { ServerConfig } from "../src/config.js";
 import { FoundationService } from "../src/foundation-service.js";
 import { FilesystemPolicy } from "../src/fs-policy.js";
@@ -42,6 +42,15 @@ test("camera orientation matches the reviewed cCameraTarget default geometry", (
   close(result.top[0], -0.1277753, 1e-6);
   close(result.top[1], 0.2555506, 1e-6);
   close(result.top[2], 0.958314, 1e-6);
+});
+
+test("camera roll banks around the view axis without changing distance", () => {
+  const flat = deriveCameraOrientationWithRoll([3, -6, 2], [0, 0, 0], 0);
+  const banked = deriveCameraOrientationWithRoll([3, -6, 2], [0, 0, 0], 30);
+  close(flat.distanceToTarget, banked.distanceToTarget, 1e-12);
+  close(banked.rotationDegrees[2], 30, 1e-9);
+  assert.notDeepEqual(banked.top, flat.top);
+  assert.throws(() => deriveCameraOrientationWithRoll([3, -6, 2], [0, 0, 0], 46), /PATCH_INVALID_VALUE/);
 });
 
 test("camera_set updates a consistent reviewed record group and preserves locale style", async () => {

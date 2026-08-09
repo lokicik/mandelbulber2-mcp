@@ -37,6 +37,7 @@ const CameraKeyframeSchema = z.object({
   position: Vector3Schema,
   target: Vector3Schema,
   fov: z.number().finite().min(0.1).max(179),
+  rollDegrees: z.number().finite().min(-45).max(45).optional(),
 }).strict();
 
 const LightKeyframeSchema = z.object({
@@ -44,6 +45,8 @@ const LightKeyframeSchema = z.object({
   position: Vector3Schema,
   intensity: z.number().finite().min(0).max(100),
   color: RgbSchema,
+  size: z.number().finite().min(0).max(1000).optional(),
+  visibility: z.number().finite().min(0).max(100).optional(),
 }).strict();
 
 const MaterialKeyframeSchema = z.object({
@@ -52,6 +55,9 @@ const MaterialKeyframeSchema = z.object({
   luminosity: z.number().finite().min(0).max(100),
   metallic: z.boolean(),
   surfaceRoughness: z.number().finite().min(0).max(1),
+  reflectance: z.number().finite().min(0).max(1).optional(),
+  specular: z.number().finite().min(0).max(100).optional(),
+  specularWidth: z.number().finite().min(0.0001).max(10).optional(),
 }).strict();
 
 const FormulaKeyframeSchema = z.object({
@@ -77,6 +83,19 @@ function validateTimeline(
     if ((keyframes[index] as { time: number }).time <= (keyframes[index - 1] as { time: number }).time) {
       context.addIssue({ code: "custom", path: [...path, index, "time"], message: "Keyframe times must be strictly increasing." });
     }
+  }
+}
+
+function validateOptionalProperty<T>(
+  keyframes: readonly T[], value: (keyframe: T) => unknown,
+  context: z.RefinementCtx, path: readonly PropertyKey[], property: string,
+): void {
+  const populated = keyframes.filter((keyframe) => value(keyframe) !== undefined).length;
+  if (populated !== 0 && populated !== keyframes.length) {
+    context.addIssue({
+      code: "custom", path: [...path, property],
+      message: `${property} must be supplied at every keyframe or omitted from the whole track.`,
+    });
   }
 }
 
@@ -125,9 +144,19 @@ export const AnimationSubmitInputSchema = AnimationTimelineSchema.extend({
     context.addIssue({ code: "custom", path: ["durationSeconds"], message: "durationSeconds * fps must be an integer no greater than 120." });
   }
   validateTimeline(input.camera.keyframes, input.durationSeconds, context, ["camera", "keyframes"]);
+  validateOptionalProperty(input.camera.keyframes, (frame) => frame.rollDegrees, context, ["camera", "keyframes"], "rollDegrees");
   input.lights.forEach((track, index) => validateTimeline(track.keyframes, input.durationSeconds, context, ["lights", index, "keyframes"]));
   input.materials.forEach((track, index) => validateTimeline(track.keyframes, input.durationSeconds, context, ["materials", index, "keyframes"]));
   input.formulas.forEach((track, index) => validateTimeline(track.keyframes, input.durationSeconds, context, ["formulas", index, "keyframes"]));
+  input.lights.forEach((track, index) => {
+    validateOptionalProperty(track.keyframes, (frame) => frame.size, context, ["lights", index, "keyframes"], "size");
+    validateOptionalProperty(track.keyframes, (frame) => frame.visibility, context, ["lights", index, "keyframes"], "visibility");
+  });
+  input.materials.forEach((track, index) => {
+    validateOptionalProperty(track.keyframes, (frame) => frame.reflectance, context, ["materials", index, "keyframes"], "reflectance");
+    validateOptionalProperty(track.keyframes, (frame) => frame.specular, context, ["materials", index, "keyframes"], "specular");
+    validateOptionalProperty(track.keyframes, (frame) => frame.specularWidth, context, ["materials", index, "keyframes"], "specularWidth");
+  });
   if (new Set(input.lights.map((track) => track.lightId)).size !== input.lights.length) {
     context.addIssue({ code: "custom", path: ["lights"], message: "A light can have only one track." });
   }

@@ -6,6 +6,7 @@ import type { SceneStore } from "./scene-store.js";
 export type Vector3 = readonly [number, number, number];
 const PERSPECTIVES = ["three_point", "fish_eye", "equirectangular", "fish_eye_cut"] as const;
 const RADIANS_TO_DEGREES = 180 / Math.PI;
+const DEGREES_TO_RADIANS = Math.PI / 180;
 
 function length(vector: Vector3): number {
   return Math.hypot(vector[0], vector[1], vector[2]);
@@ -77,6 +78,18 @@ export function deriveCameraOrientation(camera: Vector3, target: Vector3, curren
     rotationDegrees: [yaw * RADIANS_TO_DEGREES, pitch * RADIANS_TO_DEGREES, roll * RADIANS_TO_DEGREES],
     distanceToTarget,
   };
+}
+
+export function deriveCameraOrientationWithRoll(camera: Vector3, target: Vector3, rollDegrees: number): {
+  readonly top: Vector3;
+  readonly rotationDegrees: Vector3;
+  readonly distanceToTarget: number;
+} {
+  if (!Number.isFinite(rollDegrees) || rollDegrees < -45 || rollDegrees > 45) throw new Error("PATCH_INVALID_VALUE");
+  const base = deriveCameraOrientation(camera, target, [0, 0, 1]);
+  const forward = normalize([target[0] - camera[0], target[1] - camera[1], target[2] - camera[2]]);
+  const rolledTop = rotate(base.top, forward, rollDegrees * DEGREES_TO_RADIANS);
+  return deriveCameraOrientation(camera, target, rolledTop);
 }
 
 function recordExactlyOnce(records: readonly FractRecord[], name: string): FractRecord {
