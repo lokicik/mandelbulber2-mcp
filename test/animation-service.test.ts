@@ -124,6 +124,13 @@ test("finite animation jobs persist, report bounded progress, and replay idempot
     assert.deepEqual(terminal.request.formulaSlots, [1]);
     assert.equal(JSON.stringify(terminal).includes("keyframes"), false);
     assert.equal(JSON.stringify(terminal).includes(context.root), false);
+    const persisted = await (await AnimationStore.create(context.tools.policy)).read(submitted.job.jobId);
+    const legacy = structuredClone(persisted) as Record<string, unknown>;
+    delete (legacy.timeline as Record<string, unknown>).formulas;
+    delete (legacy.request as Record<string, unknown>).formulaSlots;
+    const legacyParsed = AnimationJobRecordSchema.parse(legacy);
+    assert.deepEqual(legacyParsed.timeline.formulas, []);
+    assert.deepEqual(legacyParsed.request.formulaSlots, []);
     const replay = await service.submit(request(context.scene));
     assert.equal(replay.job?.jobId, submitted.job.jobId);
     const conflict = await service.submit({ ...request(context.scene), width: 322 });
