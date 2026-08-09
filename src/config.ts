@@ -14,6 +14,11 @@ export const CONFIG_ENV = {
   capabilityProfile: "MANDELBULBER_CAPABILITY_PROFILE",
   supervisor: "MANDELBULBER_SUPERVISOR",
   supervisorSha256: "MANDELBULBER_SUPERVISOR_SHA256",
+  encoderRoot: "MANDELBULBER_ENCODER_ROOT",
+  ffmpeg: "MANDELBULBER_FFMPEG",
+  ffmpegSha256: "MANDELBULBER_FFMPEG_SHA256",
+  ffprobe: "MANDELBULBER_FFPROBE",
+  ffprobeSha256: "MANDELBULBER_FFPROBE_SHA256",
   jobRetentionDays: "MANDELBULBER_JOB_RETENTION_DAYS",
   productionEnabled: "MANDELBULBER_PRODUCTION_ENABLED",
   dedicatedAccountConfirmed: "MANDELBULBER_DEDICATED_ACCOUNT_CONFIRMED",
@@ -89,6 +94,11 @@ export interface ServerConfig {
   readonly capabilityProfile?: CapabilityProfile;
   readonly supervisor?: string;
   readonly supervisorSha256?: string;
+  readonly encoderRoot?: string;
+  readonly ffmpeg?: string;
+  readonly ffmpegSha256?: string;
+  readonly ffprobe?: string;
+  readonly ffprobeSha256?: string;
   readonly jobRetentionDays?: number;
   readonly productionEnabled?: boolean;
   readonly dedicatedAccountConfirmed?: boolean;
@@ -186,6 +196,11 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
 
   const supervisorValue = optionalValue(environment, CONFIG_ENV.supervisor);
   const supervisorSha256 = optionalValue(environment, CONFIG_ENV.supervisorSha256)?.toLowerCase();
+  const encoderRootValue = optionalValue(environment, CONFIG_ENV.encoderRoot);
+  const ffmpegValue = optionalValue(environment, CONFIG_ENV.ffmpeg);
+  const ffmpegSha256 = optionalValue(environment, CONFIG_ENV.ffmpegSha256)?.toLowerCase();
+  const ffprobeValue = optionalValue(environment, CONFIG_ENV.ffprobe);
+  const ffprobeSha256 = optionalValue(environment, CONFIG_ENV.ffprobeSha256)?.toLowerCase();
   const retentionValue = optionalValue(environment, CONFIG_ENV.jobRetentionDays);
   const productionEnabled = booleanSetting(environment, CONFIG_ENV.productionEnabled);
   const dedicatedAccountConfirmed = booleanSetting(environment, CONFIG_ENV.dedicatedAccountConfirmed);
@@ -260,6 +275,15 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
 
   let executable: string | undefined;
 
+  const encoderValues = [encoderRootValue, ffmpegValue, ffmpegSha256, ffprobeValue, ffprobeSha256];
+  const encoderCount = encoderValues.filter((value) => value !== undefined).length;
+  if (encoderCount !== 0 && encoderCount !== encoderValues.length) {
+    throw new ConfigurationError("CONFIG_INCOMPLETE_EXECUTABLE", "The encoder root, FFmpeg, FFprobe, and both reviewed hashes must be configured together.");
+  }
+  for (const [name, hash] of [[CONFIG_ENV.ffmpegSha256, ffmpegSha256], [CONFIG_ENV.ffprobeSha256, ffprobeSha256]] as const) {
+    if (hash !== undefined && !/^[a-f0-9]{64}$/.test(hash)) throw new ConfigurationError("CONFIG_INVALID_HASH", `Environment variable ${name} must contain a SHA-256 value.`);
+  }
+
   if ((supervisorValue === undefined) !== (supervisorSha256 === undefined)) {
     throw new ConfigurationError(
       "CONFIG_INCOMPLETE_SUPERVISOR",
@@ -285,6 +309,19 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
     requireDisjoint(executableRoot, workRoot, CONFIG_ENV.executableRoot, CONFIG_ENV.workRoot);
   }
 
+  let encoderRoot: string | undefined; let ffmpeg: string | undefined; let ffprobe: string | undefined;
+  if (encoderRootValue !== undefined && ffmpegValue !== undefined && ffprobeValue !== undefined) {
+    encoderRoot = requireAbsolutePath(encoderRootValue, CONFIG_ENV.encoderRoot);
+    ffmpeg = requireAbsolutePath(ffmpegValue, CONFIG_ENV.ffmpeg);
+    ffprobe = requireAbsolutePath(ffprobeValue, CONFIG_ENV.ffprobe);
+    for (const [name, candidate] of [[CONFIG_ENV.ffmpeg, ffmpeg], [CONFIG_ENV.ffprobe, ffprobe]] as const) {
+      if (!containsPath(encoderRoot, candidate) || comparisonPath(encoderRoot) === comparisonPath(candidate)) {
+        throw new ConfigurationError("CONFIG_EXECUTABLE_OUTSIDE_ROOT", `${name} must identify a file below ${CONFIG_ENV.encoderRoot}.`);
+      }
+    }
+    requireDisjoint(encoderRoot, workRoot, CONFIG_ENV.encoderRoot, CONFIG_ENV.workRoot);
+  }
+
   if (productionEnabled && (!dedicatedAccountConfirmed || capabilityProfile !== "production" || executable === undefined || supervisorValue === undefined)) {
     throw new ConfigurationError("CONFIG_INVALID_PROFILE", "Production enablement requires the production profile, a configured executable and supervisor, and dedicated-account confirmation.");
   }
@@ -300,6 +337,9 @@ export function loadConfigFromEnvironment(environment: Environment = process.env
     productionEnabled,
     dedicatedAccountConfirmed,
     productionLimits,
+    ...(encoderRoot === undefined || ffmpeg === undefined || ffmpegSha256 === undefined || ffprobe === undefined || ffprobeSha256 === undefined ? {} : {
+      encoderRoot, ffmpeg, ffmpegSha256, ffprobe, ffprobeSha256,
+    }),
     ...(supervisorValue === undefined || supervisorSha256 === undefined ? {} : {
       supervisor: requireAbsolutePath(supervisorValue, CONFIG_ENV.supervisor),
       supervisorSha256,
@@ -313,4 +353,3 @@ export function formatConfigurationError(error: unknown): string {
   }
   return "INTERNAL_FAILURE: Server configuration could not be loaded.";
 }
-

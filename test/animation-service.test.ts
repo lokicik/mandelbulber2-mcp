@@ -5,10 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { AnimationService, type AnimationExecutor } from "../src/animation-service.js";
-import { AnimationJobRecordSchema, AnimationStore } from "../src/animation-store.js";
+import { AnimationJobRecordSchema, AnimationStore, AnimationTransactionSchema } from "../src/animation-store.js";
 import type { AnimationSubmitInput } from "../src/animation-contracts.js";
 import type { ServerConfig } from "../src/config.js";
 import { ToolService } from "../src/tool-service.js";
+import { readManifest, requireManifestV2 } from "../src/manifest.js";
 
 const template = `# Mandelbulber settings file
 # version 2.34
@@ -81,17 +82,20 @@ function successfulExecutor(): AnimationExecutor {
       callbacks.onProgress("encoding", record.request.frameCount);
       callbacks.onProgress("verifying", record.request.frameCount);
       callbacks.onProgress("admitting", record.request.frameCount);
+      const artifactId = randomUUID();
       return {
         diagnostics: [],
         process: { started: true, exitCode: 0, durationMs: 10, timedOut: false, stdout: "", stderr: "", stdoutTruncated: false, stderrTruncated: false },
-        artifact: {
-          artifactId: randomUUID(), uri: `mandelbulber://workspace/${record.workspaceId}/artifact/${randomUUID()}`,
-          sha256: "b".repeat(64), sizeBytes: 1024, mediaType: "video/mp4", width: record.request.width,
+        preparedArtifact: {
+          artifactId, kind: "video", logicalPath: `workspaces/${record.workspaceId}/output/${record.request.outputName}.mp4`,
+          sha256: "b".repeat(64), sizeBytes: 1024, mediaType: "video/mp4", createdAt: new Date().toISOString(), sceneSha256: record.scene.sha256,
+          producer: { kind: "job", jobId: record.jobId, operationId: record.submissionOperationId }, width: record.request.width,
           height: record.request.height, durationMs: record.request.durationSeconds * 1000,
           fps: record.request.fps, frameCount: record.request.frameCount,
         },
       };
     },
+    async verifyPrepared() {},
     async cleanup() {},
   };
 }
@@ -131,6 +135,7 @@ test("running animation cancellation waits for cleanup and persists a terminal s
       await new Promise<void>((resolve) => callbacks.signal.addEventListener("abort", () => resolve(), { once: true }));
       throw new Error("PROCESS_TIMEOUT");
     },
+    async verifyPrepared() {},
     async cleanup() { cleaned += 1; },
   };
   const service = await AnimationService.create(context.config, context.tools, executor);
@@ -170,11 +175,38 @@ test("restart recovery fails an interrupted record and calls staging cleanup", a
   await store.replace(AnimationJobRecordSchema.parse({
     ...rest, state: "running", progress: { phase: "rendering", percent: 50, completedFrames: 3, totalFrames: 6 }, runningPid: 9999,
   }));
+  assert.equal((await store.read(submitted.job.jobId)).state, "running");
+  assert.equal((await store.listTransactions()).length, 0);
   let cleaned = 0; const executor = successfulExecutor();
   const recovering: AnimationExecutor = { ...executor, async cleanup() { cleaned += 1; } };
   const second = await AnimationService.create(context.config, context.tools, recovering);
   try {
     const status = await second.status({ jobId: submitted.job.jobId });
     assert.equal(status.job?.state, "failed"); assert.equal(status.job?.diagnostics[0]?.code, "ANIMATION_INTERRUPTED"); assert.equal(cleaned, 1);
+  } finally { await second.shutdown(); await rm(context.root, { recursive: true, force: true }); }
+});
+
+test("restart recovery completes a prepared video transaction exactly once", async () => {
+  const context = await fixture(); const executor = successfulExecutor();
+  const first = await AnimationService.create(context.config, context.tools, executor);
+  const submitted = await first.submit(request(context.scene)); assert.ok(submitted.job);
+  await waitTerminal(first, submitted.job.jobId); await first.shutdown();
+  const store = await AnimationStore.create(context.tools.policy); const completed = await store.read(submitted.job.jobId);
+  const manifest = requireManifestV2(await readManifest(context.tools.policy, completed.workspaceId));
+  const artifact = manifest.artifacts.find((item) => item.kind === "video"); assert.ok(artifact);
+  const { artifact: _publicArtifact, completedAt: _completedAt, process: _process, ...rest } = completed;
+  await store.replace(AnimationJobRecordSchema.parse({
+    ...rest, state: "running", progress: { phase: "admitting", percent: 98, completedFrames: 6, totalFrames: 6 }, runningPid: null,
+  }));
+  await store.createTransaction(AnimationTransactionSchema.parse({
+    transactionVersion: 1, state: "prepared", jobId: completed.jobId, workspaceId: completed.workspaceId,
+    sceneSha256: completed.scene.sha256, artifact, createdAt: new Date().toISOString(),
+  }));
+  const second = await AnimationService.create(context.config, context.tools, executor);
+  try {
+    const status = await second.status({ jobId: completed.jobId });
+    assert.equal(status.job?.state, "succeeded"); assert.equal(status.job?.artifact?.artifactId, artifact.artifactId);
+    assert.equal((await store.listTransactions()).length, 0);
+    assert.equal(requireManifestV2(await readManifest(context.tools.policy, completed.workspaceId)).artifacts.filter((item) => item.artifactId === artifact.artifactId).length, 1);
   } finally { await second.shutdown(); await rm(context.root, { recursive: true, force: true }); }
 });

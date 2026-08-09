@@ -45,11 +45,11 @@ export const WorkspaceManifestV1Schema = ManifestCoreSchema.extend({
 
 export const ManifestArtifactSchema = z.object({
   artifactId: z.uuid(),
-  kind: z.enum(["image", "log"]),
+  kind: z.enum(["image", "log", "video"]),
   logicalPath: z.string().max(512),
   sha256: Sha256Schema,
   sizeBytes: z.int().positive(),
-  mediaType: z.enum(["image/png", "text/plain"]),
+  mediaType: z.enum(["image/png", "text/plain", "video/mp4"]),
   createdAt: z.iso.datetime({ offset: true }),
   sceneSha256: Sha256Schema,
   producer: z.object({
@@ -59,7 +59,21 @@ export const ManifestArtifactSchema = z.object({
   }).strict().optional(),
   width: z.int().positive().optional(),
   height: z.int().positive().optional(),
-}).strict();
+  durationMs: z.int().positive().optional(),
+  fps: z.int().positive().optional(),
+  frameCount: z.int().positive().optional(),
+}).strict().superRefine((artifact, context) => {
+  const videoFields = [artifact.durationMs, artifact.fps, artifact.frameCount];
+  if (artifact.kind === "image" && (artifact.mediaType !== "image/png" || artifact.width === undefined || artifact.height === undefined || videoFields.some((value) => value !== undefined))) {
+    context.addIssue({ code: "custom", path: ["kind"], message: "Image artifact metadata is inconsistent." });
+  }
+  if (artifact.kind === "log" && (artifact.mediaType !== "text/plain" || artifact.width !== undefined || artifact.height !== undefined || videoFields.some((value) => value !== undefined))) {
+    context.addIssue({ code: "custom", path: ["kind"], message: "Log artifact metadata is inconsistent." });
+  }
+  if (artifact.kind === "video" && (artifact.mediaType !== "video/mp4" || artifact.width === undefined || artifact.height === undefined || videoFields.some((value) => value === undefined))) {
+    context.addIssue({ code: "custom", path: ["kind"], message: "Video artifact metadata is inconsistent." });
+  }
+});
 
 export const WorkspaceManifestV2Schema = ManifestCoreSchema.extend({
   manifestVersion: z.literal(2),

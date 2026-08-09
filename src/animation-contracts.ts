@@ -124,7 +124,8 @@ export const AnimationSubmitInputSchema = AnimationTimelineSchema.extend({
   }
 });
 
-export type AnimationSubmitInput = z.infer<typeof AnimationSubmitInputSchema>;
+export type AnimationSubmitInput = z.input<typeof AnimationSubmitInputSchema>;
+export type AnimationSubmit = z.output<typeof AnimationSubmitInputSchema>;
 export type AnimationEasing = z.infer<typeof EasingSchema>;
 export type AnimationCameraKeyframe = z.infer<typeof CameraKeyframeSchema>;
 export type AnimationLightKeyframe = z.infer<typeof LightKeyframeSchema>;

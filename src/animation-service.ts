@@ -15,11 +15,13 @@ import {
   type PublicAnimationJob,
 } from "./animation-contracts.js";
 import { buildAnimationFrame, sampleAnimation } from "./animation-keyframes.js";
-import { AnimationJobRecordSchema, AnimationStore, type AnimationJobRecord } from "./animation-store.js";
+import { AnimationJobRecordSchema, AnimationStore, AnimationTransactionSchema, type AnimationJobRecord } from "./animation-store.js";
 import type { ServerConfig } from "./config.js";
 import { DIAGNOSTIC_CODES, type BaseResult, type Diagnostic, type ToolName } from "./contracts.js";
 import { createDiagnostic, internalFailureDiagnostic } from "./diagnostics.js";
 import type { ToolService } from "./tool-service.js";
+import type { ManifestArtifact } from "./manifest.js";
+import { withWorkspaceLock } from "./workspace-lock.js";
 
 type SubmitOutput = z.infer<typeof AnimationSubmitOutputSchema>;
 type StatusOutput = z.infer<typeof AnimationStatusOutputSchema>;
@@ -29,7 +31,7 @@ type AnimationProcess = NonNullable<PublicAnimationJob["process"]>;
 type ProgressPhase = "rendering" | "encoding" | "verifying" | "admitting";
 
 export interface AnimationExecutionResult {
-  readonly artifact: AnimationArtifact;
+  readonly preparedArtifact: ManifestArtifact;
   readonly process?: AnimationProcess;
   readonly diagnostics: readonly Diagnostic[];
 }
@@ -41,12 +43,14 @@ export interface AnimationExecutor {
     readonly onSpawn: (pid: number) => void;
     readonly onProgress: (phase: ProgressPhase, completedFrames: number) => void;
   }): Promise<AnimationExecutionResult>;
-  cleanup(record: AnimationJobRecord): Promise<void>;
+  verifyPrepared(record: AnimationJobRecord, artifact: ManifestArtifact): Promise<void>;
+  cleanup(record: AnimationJobRecord, keepFinal?: boolean): Promise<void>;
 }
 
 const unavailableExecutor: AnimationExecutor = {
   async admit() { throw new Error("ENCODER_UNAVAILABLE"); },
   async execute() { throw new Error("ENCODER_UNAVAILABLE"); },
+  async verifyPrepared() { throw new Error("ENCODER_UNAVAILABLE"); },
   async cleanup() {},
 };
 
@@ -87,6 +91,16 @@ function publicJob(record: AnimationJobRecord): PublicAnimationJob {
 
 function requestHash(input: z.output<typeof AnimationSubmitInputSchema>): string {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
+}
+
+function publicArtifact(workspaceId: string, artifact: ManifestArtifact): AnimationArtifact {
+  if (artifact.kind !== "video" || artifact.mediaType !== "video/mp4" || artifact.width === undefined || artifact.height === undefined ||
+      artifact.durationMs === undefined || artifact.fps === undefined || artifact.frameCount === undefined) throw new Error("JOB_TRANSACTION_FAILED");
+  return {
+    artifactId: artifact.artifactId, uri: `mandelbulber://workspace/${workspaceId}/artifact/${artifact.artifactId}`,
+    sha256: artifact.sha256, sizeBytes: artifact.sizeBytes, mediaType: "video/mp4",
+    width: artifact.width, height: artifact.height, durationMs: artifact.durationMs, fps: artifact.fps, frameCount: artifact.frameCount,
+  };
 }
 
 export class AnimationService {
@@ -215,6 +229,7 @@ export class AnimationService {
     });
     if (record.state !== "running") return;
     const controller = new AbortController(); this.controllers.set(jobId, controller);
+    let transactionPrepared = false;
     try {
       const result = await this.executor.execute(record, {
         signal: controller.signal,
@@ -226,6 +241,17 @@ export class AnimationService {
           void this.update(jobId, { progress: { phase, percent, completedFrames, totalFrames: record.request.frameCount } });
         },
       });
+      if (controller.signal.aborted) throw new Error("PROCESS_TIMEOUT");
+      let transaction = AnimationTransactionSchema.parse({
+        transactionVersion: 1, state: "prepared", jobId: record.jobId, workspaceId: record.workspaceId,
+        sceneSha256: record.scene.sha256, artifact: result.preparedArtifact, createdAt: new Date().toISOString(),
+      });
+      await this.store.createTransaction(transaction); transactionPrepared = true;
+      const admitted = await withWorkspaceLock(record.workspaceId, () => this.tools.foundation.recordPreparedArtifacts([result.preparedArtifact]));
+      transaction = AnimationTransactionSchema.parse({ ...transaction, state: "manifest-committed" });
+      await this.store.replaceTransaction(transaction);
+      const video = admitted.find((artifact) => artifact.kind === "video");
+      if (video === undefined || video.width === undefined || video.height === undefined || video.durationMs === undefined || video.fps === undefined || video.frameCount === undefined) throw new Error("JOB_TRANSACTION_FAILED");
       record = await this.withLock(jobId, async () => {
         const current = await this.store.read(jobId);
         const cancelled = current.cancellationRequested || controller.signal.aborted;
@@ -235,16 +261,19 @@ export class AnimationService {
         } : {
           ...current, state: "succeeded", progress: { phase: "complete", percent: 100, completedFrames: current.request.frameCount, totalFrames: current.request.frameCount },
           completedAt: new Date().toISOString(), runningPid: null, process: result.process,
-          diagnostics: result.diagnostics, artifact: result.artifact,
+          diagnostics: result.diagnostics, artifact: publicArtifact(record.workspaceId, video),
         });
         await this.store.replace(terminal); return terminal;
       });
-      if (record.state === "cancelled") await this.executor.cleanup(record);
+      if (record.state === "succeeded") {
+        await this.store.deleteTransaction(record.jobId);
+        await this.executor.cleanup(record, true).catch(() => undefined);
+      } else await this.executor.cleanup(record, transactionPrepared);
     } catch (error) {
       await this.withLock(jobId, async () => {
         const current = await this.store.read(jobId).catch(() => record);
         const cancelled = current.cancellationRequested || controller.signal.aborted;
-        await this.executor.cleanup(current).catch(() => undefined);
+        await this.executor.cleanup(current, transactionPrepared).catch(() => undefined);
         await this.store.replace(AnimationJobRecordSchema.parse({
           ...current, state: cancelled ? "cancelled" : "failed",
           progress: { ...current.progress, phase: cancelled ? "cancelled" : "failed", percent: 100 },
@@ -264,6 +293,7 @@ export class AnimationService {
   }
 
   private async recover(): Promise<void> {
+    await this.reconcileTransactions();
     for (let record of await this.store.list()) {
       if (record.state === "running") {
         await this.executor.cleanup(record).catch(() => undefined);
@@ -282,6 +312,33 @@ export class AnimationService {
           });
           await this.store.replace(record);
         }
+      }
+    }
+  }
+
+  private async reconcileTransactions(): Promise<void> {
+    for (const transaction of await this.store.listTransactions()) {
+      try {
+        let record = await this.store.read(transaction.jobId);
+        if (record.workspaceId !== transaction.workspaceId || record.scene.sha256 !== transaction.sceneSha256) throw new Error("JOB_TRANSACTION_FAILED");
+        await this.executor.verifyPrepared(record, transaction.artifact);
+        const admitted = await withWorkspaceLock(record.workspaceId, () => this.tools.foundation.recordPreparedArtifacts([transaction.artifact]));
+        if (transaction.state === "prepared") await this.store.replaceTransaction(AnimationTransactionSchema.parse({ ...transaction, state: "manifest-committed" }));
+        const video = admitted.find((artifact) => artifact.kind === "video");
+        if (video === undefined || video.width === undefined || video.height === undefined || video.durationMs === undefined || video.fps === undefined || video.frameCount === undefined) throw new Error("JOB_TRANSACTION_FAILED");
+        record = AnimationJobRecordSchema.parse({
+          ...record, state: "succeeded", progress: { phase: "complete", percent: 100, completedFrames: record.request.frameCount, totalFrames: record.request.frameCount },
+          completedAt: record.completedAt ?? new Date().toISOString(), runningPid: null, artifact: publicArtifact(record.workspaceId, video),
+        });
+        await this.store.replace(record); await this.store.deleteTransaction(record.jobId); await this.executor.cleanup(record, true);
+      } catch {
+        await this.tools.foundation.quarantine(transaction.workspaceId).catch(() => undefined);
+        const record = await this.store.read(transaction.jobId).catch(() => undefined);
+        if (record !== undefined) await this.store.replace(AnimationJobRecordSchema.parse({
+          ...record, state: "failed", progress: { ...record.progress, phase: "failed", percent: 100 },
+          completedAt: record.completedAt ?? new Date().toISOString(), runningPid: null,
+          diagnostics: [...record.diagnostics, createDiagnostic("error", "JOB_TRANSACTION_FAILED", "The animation transaction could not be reconciled safely.")].slice(0, 100),
+        })).catch(() => undefined);
       }
     }
   }

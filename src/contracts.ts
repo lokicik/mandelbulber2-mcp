@@ -336,7 +336,7 @@ export const MandelbulberProbeOutputSchema = BaseResultSchema.extend({
           targetedPatch: z.literal(true),
           staticValidation: z.literal(true),
           stillPreview: z.boolean(),
-          animations: z.literal(false),
+          animations: z.boolean(),
           queues: z.literal(false),
           netrender: z.literal(false),
           gpu: z.literal(false),

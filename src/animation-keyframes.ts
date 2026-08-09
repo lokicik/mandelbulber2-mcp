@@ -2,7 +2,7 @@ import { deriveCameraOrientation, type Vector3 } from "./camera-control.js";
 import {
   AnimationSubmitInputSchema,
   type AnimationEasing,
-  type AnimationSubmitInput,
+  type AnimationSubmit,
 } from "./animation-contracts.js";
 import { applyApprovedValueEdits, parseFract, parseFractNumberToken, type FractRecord } from "./fract.js";
 
@@ -57,7 +57,7 @@ function segment<T extends { readonly time: number }>(keyframes: readonly T[], t
   return { left, right, rawAmount: (time - left.time) / (right.time - left.time) };
 }
 
-export function sampleAnimation(inputValue: AnimationSubmitInput, index: number): SampledAnimationFrame {
+export function sampleAnimation(inputValue: AnimationSubmit, index: number): SampledAnimationFrame {
   const input = AnimationSubmitInputSchema.parse(inputValue);
   const frameCount = input.durationSeconds * input.fps;
   if (!Number.isInteger(index) || index < 0 || index >= frameCount) throw new Error("ANIMATION_FRAME_OUT_OF_RANGE");

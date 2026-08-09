@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { AnimationService } from "./animation-service.js";
+import { AnimationRuntime } from "./animation-runtime.js";
 import { registerAnimationTools } from "./animation-tools.js";
 import type { ServerConfig } from "./config.js";
 import { FoundationService } from "./foundation-service.js";
@@ -30,7 +31,7 @@ export async function createMcpServer(config: ServerConfig): Promise<McpServer> 
   const toolService = await ToolService.create(config);
   const foundationService = await FoundationService.create(config);
   const jobService = await JobService.create(config, toolService);
-  const animationService = await AnimationService.create(config, toolService);
+  const animationService = await AnimationService.create(config, toolService, new AnimationRuntime(config, toolService));
   registerTools(server, toolService);
   registerFoundationTools(server, foundationService);
   registerJobTools(server, jobService);

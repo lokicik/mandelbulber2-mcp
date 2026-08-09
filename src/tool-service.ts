@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { profileAllows } from "./adapters.js";
 import { AuditLogger } from "./audit-log.js";
 import type { AuditRecord } from "./audit.js";
 import type { ServerConfig } from "./config.js";
@@ -148,6 +149,10 @@ export class ToolService {
   }
 
   async probe(): Promise<ProbeOutput> {
+    const animationConfigured = profileAllows(this.runtime.config.capabilityProfile ?? "preview", "advanced") &&
+      this.runtime.config.encoderRoot !== undefined && this.runtime.config.ffmpeg !== undefined && this.runtime.config.ffmpegSha256 !== undefined &&
+      this.runtime.config.ffprobe !== undefined && this.runtime.config.ffprobeSha256 !== undefined &&
+      this.runtime.config.supervisor !== undefined && this.runtime.config.supervisorSha256 !== undefined;
     const build = (operationId: string, diagnostic?: Diagnostic): ProbeOutput => MandelbulberProbeOutputSchema.parse({
       ok: diagnostic === undefined,
       operationId,
@@ -184,7 +189,7 @@ export class ToolService {
           implementationBaselineCommit: IMPLEMENTATION_BASELINE_COMMIT,
           executableSha256: probe.executableSha256,
           build: { openclEvidence: probe.openclEvidence, mvpMode: "cpu-only" },
-          capabilities: { inspect: true, targetedPatch: true, staticValidation: true, stillPreview: probe.versionMatched, animations: false, queues: false, netrender: false, gpu: false },
+          capabilities: { inspect: true, targetedPatch: true, staticValidation: true, stillPreview: probe.versionMatched, animations: probe.versionMatched && animationConfigured, queues: false, netrender: false, gpu: false },
         },
       });
     }, build);

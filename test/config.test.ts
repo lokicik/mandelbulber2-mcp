@@ -52,6 +52,32 @@ test("normalizes a complete supervisor configuration", () => {
   assert.equal(config.supervisorSha256, "b".repeat(64));
 });
 
+test("normalizes only a complete hash-pinned animation encoder configuration", () => {
+  const complete = loadConfigFromEnvironment({
+    ...baseEnvironment(),
+    [CONFIG_ENV.encoderRoot]: absolute("encoder"),
+    [CONFIG_ENV.ffmpeg]: absolute("encoder", "ffmpeg.exe"),
+    [CONFIG_ENV.ffmpegSha256]: "C".repeat(64),
+    [CONFIG_ENV.ffprobe]: absolute("encoder", "ffprobe.exe"),
+    [CONFIG_ENV.ffprobeSha256]: "D".repeat(64),
+  });
+  assert.equal(complete.ffmpeg, absolute("encoder", "ffmpeg.exe"));
+  assert.equal(complete.ffmpegSha256, "c".repeat(64));
+  assert.equal(complete.ffprobeSha256, "d".repeat(64));
+  assert.throws(
+    () => loadConfigFromEnvironment({ ...baseEnvironment(), [CONFIG_ENV.encoderRoot]: absolute("encoder") }),
+    (error: unknown) => error instanceof ConfigurationError && error.code === "CONFIG_INCOMPLETE_EXECUTABLE",
+  );
+  assert.throws(
+    () => loadConfigFromEnvironment({
+      ...baseEnvironment(), [CONFIG_ENV.encoderRoot]: absolute("encoder"),
+      [CONFIG_ENV.ffmpeg]: absolute("outside", "ffmpeg.exe"), [CONFIG_ENV.ffmpegSha256]: "c".repeat(64),
+      [CONFIG_ENV.ffprobe]: absolute("encoder", "ffprobe.exe"), [CONFIG_ENV.ffprobeSha256]: "d".repeat(64),
+    }),
+    (error: unknown) => error instanceof ConfigurationError && error.code === "CONFIG_EXECUTABLE_OUTSIDE_ROOT",
+  );
+});
+
 test("rejects incomplete supervisor configuration", () => {
   assert.throws(
     () => loadConfigFromEnvironment({

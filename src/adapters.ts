@@ -63,7 +63,7 @@ export const MANDELBULBER_234_WINDOWS_ADAPTER: EngineAdapter = Object.freeze({
   id: ADAPTER_ID, catalogVersion: CATALOG_VERSION, cliVersion: "2.34", sourceTag: "2.34",
   sourceCommit: "109fd69ae62f81ef199575d201a7f381fa5a5744", settingsVersionCeiling: 2.34,
   platform: "win32",
-  supportedOperations: ["probe", "inspect", "patch", "validate", "still-preview", "camera", "lights", "materials", "formula-stack"],
+  supportedOperations: ["probe", "inspect", "patch", "validate", "still-preview", "camera", "lights", "materials", "formula-stack", "finite-animation"],
   descriptors: Object.freeze(REVIEWED_CATALOG.descriptors),
 });
 export const ENGINE_ADAPTERS = Object.freeze([MANDELBULBER_234_WINDOWS_ADAPTER] as const);

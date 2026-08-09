@@ -163,7 +163,14 @@ export class FilesystemPolicy {
   }
 
   async readManaged(logicalPath: string): Promise<AdmittedFile> {
-    return this.readFile(this.workRoot, this.managedPath(logicalPath), logicalPath);
+    return this.readFile(this.workRoot, this.managedPath(logicalPath), logicalPath, POLICY.maxSceneBytes);
+  }
+
+  async readManagedArtifact(logicalPath: string, maximumBytes: number): Promise<AdmittedFile> {
+    if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 1 || maximumBytes > 256 * 1024 * 1024) {
+      throw new PolicyError("SCENE_RESOURCE_LIMIT", "The artifact read limit is invalid.");
+    }
+    return this.readFile(this.workRoot, this.managedPath(logicalPath), logicalPath, maximumBytes);
   }
 
   async createWorkspace(destinationName: string): Promise<{ workspaceId: string; logicalScenePath: string }> {
@@ -218,7 +225,7 @@ export class FilesystemPolicy {
 
   async removeWorkspaceOutputs(workspaceId: string, filenames: readonly string[]): Promise<void> {
     for (const filename of filenames) {
-      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(?:png|log)$/.test(filename)) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(?:png|log|mp4)$/.test(filename)) {
         throw new PolicyError("PATH_INVALID_LOGICAL", "The output filename is invalid.");
       }
       const logicalPath = `workspaces/${workspaceId}/output/${filename}`;
@@ -233,7 +240,16 @@ export class FilesystemPolicy {
     }
   }
 
-  private async readFile(root: string, absolutePath: string, logicalPath: string): Promise<AdmittedFile> {
+  async removeManagedRegular(logicalPath: string): Promise<void> {
+    const absolutePath = this.managedPath(logicalPath);
+    await rejectLinkedComponents(this.workRoot, absolutePath, false);
+    const stats = await lstat(absolutePath, { bigint: true }).catch(() => undefined);
+    if (stats === undefined) return;
+    if (!stats.isFile() || stats.isSymbolicLink() || stats.nlink !== 1n) throw new PolicyError("PATH_LINK_REJECTED", "A managed staging file is linked or has the wrong type.");
+    await rm(absolutePath, { force: false });
+  }
+
+  private async readFile(root: string, absolutePath: string, logicalPath: string, maximumBytes = POLICY.maxSceneBytes): Promise<AdmittedFile> {
     await rejectLinkedComponents(root, absolutePath, true);
     const before = await stat(absolutePath, { bigint: true }).catch(() => undefined);
     if (before === undefined || !before.isFile()) {
@@ -242,8 +258,8 @@ export class FilesystemPolicy {
     if (before.nlink !== 1n) {
       throw new PolicyError("PATH_LINK_REJECTED", "Hard-linked files are not allowed.");
     }
-    if (before.size > BigInt(POLICY.maxSceneBytes)) {
-      throw new PolicyError("SCENE_RESOURCE_LIMIT", "The scene exceeds the configured byte limit.");
+    if (before.size > BigInt(maximumBytes)) {
+      throw new PolicyError("SCENE_RESOURCE_LIMIT", "The file exceeds the configured byte limit.");
     }
     const handle = await open(absolutePath, "r");
     let bytes: Buffer;

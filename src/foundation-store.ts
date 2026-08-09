@@ -72,9 +72,9 @@ function summary(manifest: WorkspaceManifest) {
   };
 }
 
-function requireArtifactPath(logicalPath: string, workspaceId: string, kind: "image" | "log"): void {
+function requireArtifactPath(logicalPath: string, workspaceId: string, kind: "image" | "log" | "video"): void {
   const segments = logicalPath.split("/");
-  const extension = kind === "image" ? ".png" : ".log";
+  const extension = kind === "image" ? ".png" : kind === "video" ? ".mp4" : ".log";
   if (segments.length !== 4 || segments[0] !== "workspaces" || segments[1] !== workspaceId ||
       segments[2] !== "output" || !segments[3]?.toLocaleLowerCase("en-US").endsWith(extension)) {
     throw new Error("PATH_ESCAPE");
@@ -306,7 +306,7 @@ export class FoundationStore {
     });
   }
 
-  async readArtifact(workspaceId: string, artifactId: string, expectedKind: "image" | "log"): Promise<{
+  async readArtifact(workspaceId: string, artifactId: string, expectedKind: "image" | "log" | "video"): Promise<{
     readonly artifact: ManifestArtifact;
     readonly file: AdmittedFile;
   }> {
@@ -314,7 +314,21 @@ export class FoundationStore {
     const artifact = manifest.artifacts.find((candidate) => candidate.artifactId === artifactId && candidate.kind === expectedKind);
     if (artifact === undefined) throw new Error("RESOURCE_NOT_FOUND");
     requireArtifactPath(artifact.logicalPath, workspaceId, expectedKind);
-    const file = await this.policy.readManaged(artifact.logicalPath);
+    const file = expectedKind === "video"
+      ? await this.policy.readManagedArtifact(artifact.logicalPath, 128 * 1024 * 1024)
+      : await this.policy.readManaged(artifact.logicalPath);
+    if (file.sha256 !== artifact.sha256 || file.bytes.length !== artifact.sizeBytes) throw new Error("VALIDATION_UNAPPROVED_DELTA");
+    return { artifact, file };
+  }
+
+  async readRenderableArtifact(workspaceId: string, artifactId: string): Promise<{ readonly artifact: ManifestArtifact; readonly file: AdmittedFile }> {
+    const manifest = requireManifestV2(await readManifest(this.policy, workspaceId));
+    const artifact = manifest.artifacts.find((candidate) => candidate.artifactId === artifactId && (candidate.kind === "image" || candidate.kind === "video"));
+    if (artifact === undefined) throw new Error("RESOURCE_NOT_FOUND");
+    requireArtifactPath(artifact.logicalPath, workspaceId, artifact.kind);
+    const file = artifact.kind === "video"
+      ? await this.policy.readManagedArtifact(artifact.logicalPath, 128 * 1024 * 1024)
+      : await this.policy.readManaged(artifact.logicalPath);
     if (file.sha256 !== artifact.sha256 || file.bytes.length !== artifact.sizeBytes) throw new Error("VALIDATION_UNAPPROVED_DELTA");
     return { artifact, file };
   }

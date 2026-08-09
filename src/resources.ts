@@ -45,7 +45,14 @@ export function registerResources(server: McpServer, service: FoundationService)
   }, async (uri, variables) => {
     const workspaceId = UuidSchema.parse(variable(variables, "workspaceId"));
     const artifactId = UuidSchema.parse(variable(variables, "artifactId"));
-    const result = await service.artifactResource(workspaceId, artifactId, "image");
+    const result = await service.renderableArtifactResource(workspaceId, artifactId);
+    if (result.artifact.kind === "video") {
+      if (result.artifact.mediaType !== "video/mp4" || result.artifact.width === undefined || result.artifact.height === undefined ||
+          result.artifact.durationMs === undefined || result.artifact.fps === undefined || result.artifact.frameCount === undefined) {
+        throw new Error("Artifact MIME metadata is invalid.");
+      }
+      return { contents: [{ uri: uri.href, mimeType: "video/mp4", blob: result.file.bytes.toString("base64") }] };
+    }
     if (result.artifact.mediaType !== "image/png" || result.artifact.width === undefined || result.artifact.height === undefined) {
       throw new Error("Artifact MIME metadata is invalid.");
     }

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AnimationSubmitInputSchema, type AnimationSubmitInput } from "../src/animation-contracts.js";
+import { AnimationSubmitInputSchema, type AnimationSubmit, type AnimationSubmitInput } from "../src/animation-contracts.js";
 import { buildAnimationFrame, sampleAnimation } from "../src/animation-keyframes.js";
 
 const scene = Buffer.from(`# Mandelbulber settings file\n# version 2.34\n# only modified parameters\n[main_parameters]\ncamera -2,-1 0 1;\ncamera_distance_to_target 2,0;\ncamera_rotation 0 0 0;\ncamera_top 0 0 1;\nfov 50,0;\nlight1_is_defined true;\nlight1_position 1,0 0 2;\nlight1_intensity 1,0;\nlight1_color ffff ffff ffff;\nmat1_is_defined true;\nmat1_surface_color ffff 0000 0000;\nmat1_luminosity 0,0;\nmat1_metallic false;\nmat1_surface_roughness 0,2;\ntarget 0 0 0;\n[fractal_1]\npower 8;\n`);
 
-function input(overrides: Partial<AnimationSubmitInput> = {}): AnimationSubmitInput {
+function input(overrides: Partial<AnimationSubmitInput> = {}): AnimationSubmit {
   return AnimationSubmitInputSchema.parse({
     scenePath: "workspaces/11111111-1111-4111-8111-111111111111/scene.fract",
     expectedSha256: "a".repeat(64), expectedRevision: 0, outputName: "orbit",

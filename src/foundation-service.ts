@@ -362,7 +362,11 @@ export class FoundationService {
     return `${JSON.stringify({ adapterId: ADAPTER_ID, catalogVersion: CATALOG_VERSION, category, descriptors }, null, 2)}\n`;
   }
 
-  async artifactResource(workspaceId: string, artifactId: string, kind: "image" | "log") {
+  async artifactResource(workspaceId: string, artifactId: string, kind: "image" | "log" | "video") {
     return this.store.readArtifact(workspaceId, artifactId, kind);
+  }
+
+  async renderableArtifactResource(workspaceId: string, artifactId: string) {
+    return this.store.readRenderableArtifact(workspaceId, artifactId);
   }
 }
