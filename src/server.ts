@@ -12,7 +12,7 @@ import { ToolService } from "./tool-service.js";
 import { registerTools } from "./tools.js";
 
 export const SERVER_NAME = "mandelbulber2-mcp" as const;
-export const SERVER_VERSION = "0.9.0" as const;
+export const SERVER_VERSION = "0.10.0" as const;
 
 const shutdownHooks = new WeakMap<McpServer, () => Promise<void>>();
 
@@ -25,7 +25,7 @@ export async function createMcpServer(config: ServerConfig): Promise<McpServer> 
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
       instructions:
-        "Safely manage trusted Mandelbulber 2.34 scene workspaces, query reviewed schemas, and render bounded verified PNG previews.",
+        "Safely manage trusted Mandelbulber 2.34 scene workspaces and render bounded verified PNG stills or finite H.264 MP4 animations.",
     },
   );
   const toolService = await ToolService.create(config);
