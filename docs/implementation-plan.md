@@ -1,7 +1,7 @@
 # Mandelbulber MCP master implementation plan
 
 Status: **authoritative living plan**
-Last reconciled: **2026-07-22**
+Last reconciled: **2026-08-09**
 Current server release: **0.9.0**
 Current adapter: **`mandelbulber-2.34-windows`**
 Production release status: **not 1.0-qualified**
@@ -79,7 +79,7 @@ The binary hashes above are evidence for this installation, not universal releas
 | Restricted-account deployment | operator check/report | production | `blocked-external` | current template ACL correctly fails |
 | Signed helper package | packaged Win32 helper | production | `blocked-external` | no Authenticode certificate supplied |
 | Approved assets | future `asset_list` | advanced | `pending` 1.1 | opaque immutable asset IDs only |
-| Finite animation | future animation jobs | advanced | `pending` 1.2 | no common queue |
+| Finite animation | `animation_submit/status/cancel` | advanced | `pending` 0.10 implementation | finite server-owned frame jobs; no common queue |
 | Voxel export | future finite job | advanced | `pending` 1.3 | validator/quota required |
 | GPU/OpenCL | admin GPU profiles | advanced | `pending` 1.4 | no client device/flags |
 | Linux/additional versions | exact adapters | advanced | `pending` 1.5 | separate process/filesystem evidence |
@@ -172,7 +172,7 @@ Production additionally requires `MANDELBULBER_CAPABILITY_PROFILE=production`, e
 | `preview` | stable workflow, schema/workspaces/resources, synchronous/queued previews | enabled |
 | `creative` | preview plus reviewed camera/quality/light/material/formula mutations | enabled |
 | `production` | creative plus administrator-bounded larger CPU still jobs | implemented; deployment-gated |
-| `advanced` | no additional current tools | future 1.1–1.5 modules |
+| `advanced` | creative plus finite reviewed animation jobs after 0.10 ships | animation implementation in progress |
 | `restricted` | no current netrender/code surface | blocked-upstream |
 
 A client cannot select a profile above the configured ceiling.
@@ -190,6 +190,7 @@ A client cannot select a profile above the configured ceiling.
 | 0.7 | lights, materials, curated formula stack | `verified` real renders |
 | 0.8 | administrator-bounded production jobs | `implemented`; policy/artifact path rendered at 640×480 before final host-gate enforcement |
 | 0.9 | Windows security/release evidence | `partial`: unprivileged matrix and real crash pass; restricted account/privileged races pending |
+| 0.10 | finite, verified 10-second animation previews | `pending`: contract approved below; implementation in progress |
 | 1.0 | signed, restricted-account Windows package | `blocked-external` |
 
 ### Completed 0.9 evidence
@@ -213,15 +214,91 @@ A client cannot select a profile above the configured ceiling.
 
 Until all six pass, the project is a verified `0.9`-track implementation, not a production `1.0` release.
 
+## 0.10 finite animation contract
+
+This milestone adds a deliberately finite video surface without exposing Mandelbulber's animation queue, arbitrary CLI options, or FFmpeg arguments. It is an `advanced` capability and remains unavailable unless the administrator configures that profile and exact reviewed encoder binaries.
+
+### Public tools
+
+- `animation_submit`: admit one managed scene revision and a bounded keyframe timeline; return a persistent job identity immediately.
+- `animation_status`: return the immutable request summary, current phase, completed/total frames, bounded diagnostics, and admitted video artifact when terminal.
+- `animation_cancel`: request cancellation of rendering or encoding and terminate the whole supervised process tree.
+
+The submit request contains only a managed `scenePath`, `expectedSha256`, `expectedRevision`, sanitized output basename, fixed-policy dimensions/FPS/duration, and reviewed tracks. It does not contain executable paths, native paths, codec names, filters, flags, environments, timeouts, profiles, or network values.
+
+### Timeline and interpolation
+
+The initial track model supports:
+
+- camera position, target, and FOV;
+- reviewed light IDs 1–5: position, intensity, and RGB color;
+- reviewed material IDs 1–64: surface RGB color, luminosity, metallic, and surface roughness.
+
+At least two keyframes are required. Times are strictly increasing, begin at zero, end at the requested duration, and use finite decimal seconds. Numeric/vector/RGB values use deterministic linear interpolation with an optional reviewed smoothstep easing mode; booleans use a deterministic step at the next keyframe. Camera top, rotation, and distance are derived for every frame with the existing reviewed 2.34 camera model. Every referenced source record must already be unique, unscripted, reviewed, and semantically valid; animation v1 does not create lights/materials or mutate the canonical workspace scene.
+
+Formula selection/morphing, external assets, textures, palettes, gradients, custom expressions, scripts, and Mandelbulber animation tables remain excluded from 0.10.
+
+### Fixed policy
+
+| Limit | Animation v1 |
+| --- | ---: |
+| duration | 1–10 seconds |
+| frames per second | 6–12 |
+| total frames | at most 120 |
+| dimension | even values, 64–512 |
+| pixels per frame | at most 262,144 |
+| wall time | 900 seconds |
+| final MP4 | at most 128 MiB |
+| concurrent animations | 1 |
+| codec/container | server-fixed H.264/yuv420p MP4 |
+
+Administrator configuration may lower these limits but cannot raise them. Storage admission reserves a conservative frame-staging estimate against the managed-root quota before execution.
+
+### Execution and evidence
+
+For each frame the server creates an ephemeral `.fract` copy, applies only approved value-span changes, invokes the exact 2.34 CPU still-render CLI through the hash-verified Win32 supervisor, and independently verifies the resulting PNG signature, IHDR dimensions, size, containment, identity, and SHA-256. The canonical scene hash and revision remain unchanged.
+
+After all frames pass, the server invokes exact administrator-configured `ffmpeg.exe` through the same supervisor with a fixed argv template. Exact administrator-configured `ffprobe.exe` then verifies one H.264/yuv420p video stream, requested dimensions, frame rate/count, duration tolerance, MP4 container, and bounded file size. The MP4 is admitted to the workspace manifest transactionally before the job can become `succeeded`. Source frame PNGs and ephemeral scenes are removed after admission; failure/cancellation/restart removes all unadmitted staging outputs.
+
+The local development evidence candidates are FFmpeg/FFprobe `7.1-full_build-www.gyan.dev`, with executable SHA-256 values `7d3641f85b925e8ce2e5dbc3f090946aafff4f2ee31364157e15a861426d882a` and `926fafbbf7aeaa662942ca0decd01a70ba802d9f151b138ac0ef7e4f6526d077`. These are installation-specific evidence, not universal accepted hashes.
+
+### Persistence and recovery
+
+Animation records are versioned independently from still-render job records and persist the normalized request hash, scene identity, frame plan, fixed argv evidence, phase/progress, process results, artifact hashes, and bounded diagnostics. Submission supports a workspace-scoped idempotency key with the same replay/conflict behavior as still jobs.
+
+On restart, queued jobs may resume from frame zero. Jobs observed in `rendering`, `encoding`, `verifying`, or `admitting` become deterministically failed unless their transaction journal proves an already-admitted artifact; no partial video is exposed. Contradictory artifact identity or hashes quarantine the workspace. Cancellation, timeout, server shutdown, and Node crash must leave no Mandelbulber, FFmpeg, or FFprobe descendants.
+
+### Acceptance criteria
+
+0.10 is complete only when:
+
+1. strict contract/property tests cover time ordering, bounds, interpolation, record safety, and deterministic frame bytes;
+2. persistence tests cover idempotency, cancellation, restart, cleanup, quota rejection, and transaction conflicts;
+3. process tests cover encoder/probe hash mismatch, output flooding, timeout, nonzero exit, and descendant termination;
+4. artifact tests reject missing, linked, malformed, oversized, wrong-codec, wrong-dimension, wrong-duration, and wrong-frame-count MP4 files;
+5. MCP inventory tests prove exactly three new strict tools, bounded outputs, opaque video resources, and no stdout contamination;
+6. a real exact-2.34 run renders and admits a 10-second, 12 FPS, 320×240 camera/light/material animation;
+7. the final MP4 and every source frame are independently verified, and staging cleanup is proven;
+8. documentation records exact runtime hashes and residual risks.
+
+### Planned commit sequence
+
+1. `docs: define finite animation safety contract`
+2. `feat: add deterministic animation keyframes`
+3. `feat: add persistent finite animation jobs`
+4. `feat: add verified mp4 packaging`
+5. `test: verify real 10 second animation workflow`
+6. `docs: document finite animation preview release`
+
 ## Post-1.0 roadmap
 
 ### 1.1 — approved external assets
 
 Administrator-managed immutable asset registry and `asset_list`; opaque IDs only, copied and hash-verified into workspaces.
 
-### 1.2 — finite animations
+### 1.2 — expanded finite animations
 
-`animation_submit/status/cancel` on the server scheduler, fixed ranges/frame/storage/time ceilings, fresh output directories, per-frame PNG verification, crash recovery, no common queue.
+After the bounded 0.10 preview contract is proven, add longer administrator-budgeted timelines, additional reviewed tracks, and production-resolution animation classes on the same server-owned job model. Fixed ranges/frame/storage/time ceilings, per-frame verification, crash recovery, and the ban on Mandelbulber's common queue remain mandatory.
 
 ### 1.3 — voxel export
 
