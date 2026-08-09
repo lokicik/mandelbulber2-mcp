@@ -54,6 +54,11 @@ const MaterialKeyframeSchema = z.object({
   surfaceRoughness: z.number().finite().min(0).max(1),
 }).strict();
 
+const FormulaKeyframeSchema = z.object({
+  time: TimeSchema,
+  power: z.number().finite().min(1).max(16),
+}).strict();
+
 function validateTimeline(
   keyframes: readonly { readonly time: number }[], durationSeconds: number,
   context: z.RefinementCtx, path: readonly PropertyKey[],
@@ -90,6 +95,12 @@ export const AnimationTimelineSchema = z.object({
     easing: EasingSchema.default("smoothstep"),
     keyframes: z.array(MaterialKeyframeSchema).min(2).max(ANIMATION_POLICY.maximumKeyframesPerTrack),
   }).strict()).max(ANIMATION_POLICY.maximumMaterials).default([]),
+  formulas: z.array(z.object({
+    slot: z.int().min(1).max(9),
+    formula: z.literal("mandelbulb"),
+    easing: EasingSchema.default("smoothstep"),
+    keyframes: z.array(FormulaKeyframeSchema).min(2).max(ANIMATION_POLICY.maximumKeyframesPerTrack),
+  }).strict()).max(9).default([]),
 }).strict();
 
 export const AnimationSubmitInputSchema = AnimationTimelineSchema.extend({
@@ -116,11 +127,15 @@ export const AnimationSubmitInputSchema = AnimationTimelineSchema.extend({
   validateTimeline(input.camera.keyframes, input.durationSeconds, context, ["camera", "keyframes"]);
   input.lights.forEach((track, index) => validateTimeline(track.keyframes, input.durationSeconds, context, ["lights", index, "keyframes"]));
   input.materials.forEach((track, index) => validateTimeline(track.keyframes, input.durationSeconds, context, ["materials", index, "keyframes"]));
+  input.formulas.forEach((track, index) => validateTimeline(track.keyframes, input.durationSeconds, context, ["formulas", index, "keyframes"]));
   if (new Set(input.lights.map((track) => track.lightId)).size !== input.lights.length) {
     context.addIssue({ code: "custom", path: ["lights"], message: "A light can have only one track." });
   }
   if (new Set(input.materials.map((track) => track.materialId)).size !== input.materials.length) {
     context.addIssue({ code: "custom", path: ["materials"], message: "A material can have only one track." });
+  }
+  if (new Set(input.formulas.map((track) => track.slot)).size !== input.formulas.length) {
+    context.addIssue({ code: "custom", path: ["formulas"], message: "A formula slot can have only one track." });
   }
 });
 
@@ -130,6 +145,7 @@ export type AnimationEasing = z.infer<typeof EasingSchema>;
 export type AnimationCameraKeyframe = z.infer<typeof CameraKeyframeSchema>;
 export type AnimationLightKeyframe = z.infer<typeof LightKeyframeSchema>;
 export type AnimationMaterialKeyframe = z.infer<typeof MaterialKeyframeSchema>;
+export type AnimationFormulaKeyframe = z.infer<typeof FormulaKeyframeSchema>;
 
 export const AnimationStatusInputSchema = z.object({ jobId: z.uuid() }).strict();
 export const AnimationCancelInputSchema = AnimationStatusInputSchema;
@@ -158,6 +174,7 @@ export const PublicAnimationJobSchema = z.object({
     cameraKeyframes: z.int().min(2).max(ANIMATION_POLICY.maximumKeyframesPerTrack),
     lightIds: z.array(z.int().min(1).max(5)).max(ANIMATION_POLICY.maximumLights),
     materialIds: z.array(z.int().min(1).max(64)).max(ANIMATION_POLICY.maximumMaterials),
+    formulaSlots: z.array(z.int().min(1).max(9)).max(9).default([]),
     format: z.literal("video/mp4"), timeoutMs: z.literal(ANIMATION_POLICY.wallTimeoutMs),
   }).strict(),
   createdAt: z.iso.datetime({ offset: true }), startedAt: z.iso.datetime({ offset: true }).optional(),

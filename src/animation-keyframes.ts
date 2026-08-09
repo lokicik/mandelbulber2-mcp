@@ -19,6 +19,7 @@ export interface SampledAnimationFrame {
     readonly materialId: number; readonly surfaceColor: Rgb; readonly luminosity: number;
     readonly metallic: boolean; readonly surfaceRoughness: number;
   }[];
+  readonly formulas: readonly { readonly slot: number; readonly formula: "mandelbulb"; readonly power: number }[];
 }
 
 function ease(value: number, easing: AnimationEasing): number {
@@ -91,11 +92,20 @@ export function sampleAnimation(inputValue: AnimationSubmit, index: number): Sam
       surfaceRoughness: interpolateNumber(current.left.surfaceRoughness, current.right.surfaceRoughness, amount),
     };
   });
-  return { index, time, camera, lights, materials };
+  const formulas = input.formulas.map((track) => {
+    const current = segment(track.keyframes, time);
+    const amount = ease(current.rawAmount, track.easing);
+    return {
+      slot: track.slot,
+      formula: track.formula,
+      power: interpolateNumber(current.left.power, current.right.power, amount),
+    };
+  });
+  return { index, time, camera, lights, materials, formulas };
 }
 
-function recordExactlyOnce(records: readonly FractRecord[], name: string): FractRecord {
-  const matches = records.filter((record) => record.section === "main_parameters" && record.name === name);
+function recordExactlyOnce(records: readonly FractRecord[], name: string, section = "main_parameters"): FractRecord {
+  const matches = records.filter((record) => record.section === section && record.name === name);
   if (matches.length !== 1) throw new Error("SCENE_DUPLICATE_RECORD");
   const record = matches[0] as FractRecord;
   if (record.scriptPresent) throw new Error("VALIDATION_UNSAFE_CONTENT");
@@ -172,6 +182,16 @@ export function buildAnimationFrame(sceneBytes: Buffer, frame: SampledAnimationF
       { section: "main_parameters", name: `${prefix}metallic`, after: material.metallic ? "true" : "false" },
       { section: "main_parameters", name: `${prefix}surface_roughness`, after: serializeNumber(material.surfaceRoughness, roughness) },
     );
+  }
+  for (const formula of frame.formulas) {
+    const selection = recordExactlyOnce(parsed.records, `formula_${formula.slot}`);
+    const formulaId = parseFractNumberToken(selection.rawValue);
+    if (!Number.isInteger(formulaId) || formulaId !== 2 || formula.formula !== "mandelbulb") {
+      throw new Error("PATCH_UNSUPPORTED_PARAMETER");
+    }
+    const section = `fractal_${formula.slot}`;
+    const power = recordExactlyOnce(parsed.records, "power", section);
+    edits.push({ section, name: "power", after: serializeNumber(formula.power, power) });
   }
   return applyApprovedValueEdits(parsed, edits).bytes;
 }

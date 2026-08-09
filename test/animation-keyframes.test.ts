@@ -3,7 +3,7 @@ import test from "node:test";
 import { AnimationSubmitInputSchema, type AnimationSubmit, type AnimationSubmitInput } from "../src/animation-contracts.js";
 import { buildAnimationFrame, sampleAnimation } from "../src/animation-keyframes.js";
 
-const scene = Buffer.from(`# Mandelbulber settings file\n# version 2.34\n# only modified parameters\n[main_parameters]\ncamera -2,-1 0 1;\ncamera_distance_to_target 2,0;\ncamera_rotation 0 0 0;\ncamera_top 0 0 1;\nfov 50,0;\nlight1_is_defined true;\nlight1_position 1,0 0 2;\nlight1_intensity 1,0;\nlight1_color ffff ffff ffff;\nmat1_is_defined true;\nmat1_surface_color ffff 0000 0000;\nmat1_luminosity 0,0;\nmat1_metallic false;\nmat1_surface_roughness 0,2;\ntarget 0 0 0;\n[fractal_1]\npower 8;\n`);
+const scene = Buffer.from(`# Mandelbulber settings file\n# version 2.34\n# only modified parameters\n[main_parameters]\ncamera -2,-1 0 1;\ncamera_distance_to_target 2,0;\ncamera_rotation 0 0 0;\ncamera_top 0 0 1;\nformula_1 2;\nfov 50,0;\nlight1_is_defined true;\nlight1_position 1,0 0 2;\nlight1_intensity 1,0;\nlight1_color ffff ffff ffff;\nmat1_is_defined true;\nmat1_surface_color ffff 0000 0000;\nmat1_luminosity 0,0;\nmat1_metallic false;\nmat1_surface_roughness 0,2;\ntarget 0 0 0;\n[fractal_1]\npower 8;\n`);
 
 function input(overrides: Partial<AnimationSubmitInput> = {}): AnimationSubmit {
   return AnimationSubmitInputSchema.parse({
@@ -37,6 +37,27 @@ test("animation contract rejects unsafe dimensions, frame counts, timelines, and
     { time: 1.1, position: [2, 0, 3], target: [0, 1, 0], fov: 60 },
   ] } }).success, false);
   assert.equal(AnimationSubmitInputSchema.safeParse({ ...input(), lights: [input().lights[0], input().lights[0]] }).success, false);
+  const formula = { slot: 1, formula: "mandelbulb" as const, easing: "linear" as const, keyframes: [
+    { time: 0, power: 2 }, { time: 2, power: 8 },
+  ] };
+  assert.equal(AnimationSubmitInputSchema.safeParse({ ...input(), formulas: [formula, formula] }).success, false);
+  assert.equal(AnimationSubmitInputSchema.safeParse({ ...input(), formulas: [{ ...formula, keyframes: [
+    { time: 0, power: 0.5 }, { time: 2, power: 8 },
+  ] }] }).success, false);
+});
+
+test("reviewed Mandelbulb power tracks interpolate and patch only the selected fractal slot", () => {
+  const animation = input({ formulas: [{
+    slot: 1, formula: "mandelbulb", easing: "linear",
+    keyframes: [{ time: 0, power: 2 }, { time: 2, power: 12 }],
+  }] });
+  assert.equal(sampleAnimation(animation, 0).formulas[0]?.power, 2);
+  assert.equal(sampleAnimation(animation, 11).formulas[0]?.power, 12);
+  const sampled = sampleAnimation(animation, 11);
+  const result = buildAnimationFrame(scene, sampled).toString("utf8");
+  assert.match(result, /\[fractal_1\]\npower 12;\n$/);
+  const withoutFormula = buildAnimationFrame(scene, { ...sampled, formulas: [] }).toString("utf8");
+  assert.equal(result.replace("power 12;", "power 8;"), withoutFormula);
 });
 
 test("sampling is deterministic, reaches both endpoints, and switches booleans only at the next keyframe", () => {
@@ -88,4 +109,11 @@ test("frame building rejects missing, duplicate, disabled, and scripted track re
   assert.throws(() => buildAnimationFrame(Buffer.from(scene.toString().replace("light1_is_defined true;", "light1_is_defined false;")), frame), /PATCH_UNSUPPORTED_PARAMETER/);
   assert.throws(() => buildAnimationFrame(Buffer.from(scene.toString().replace("mat1_metallic false;", "mat1_metallic false;true;")), frame), /VALIDATION_UNSAFE_CONTENT/);
   assert.throws(() => buildAnimationFrame(Buffer.from(scene.toString().replace("fov 50,0;", "fov 50,0;\nfov 51;")), frame), /SCENE_DUPLICATE_RECORD/);
+  const formulaFrame = sampleAnimation(input({ formulas: [{
+    slot: 1, formula: "mandelbulb", easing: "linear",
+    keyframes: [{ time: 0, power: 2 }, { time: 2, power: 8 }],
+  }] }), 0);
+  assert.throws(() => buildAnimationFrame(Buffer.from(scene.toString().replace("formula_1 2;", "formula_1 8;")), formulaFrame), /PATCH_UNSUPPORTED_PARAMETER/);
+  assert.throws(() => buildAnimationFrame(Buffer.from(scene.toString().replace("power 8;", "power 8;script;")), formulaFrame), /VALIDATION_UNSAFE_CONTENT/);
+  assert.throws(() => buildAnimationFrame(Buffer.from(scene.toString().replace("power 8;", "power 8;\npower 9;")), formulaFrame), /SCENE_DUPLICATE_RECORD/);
 });

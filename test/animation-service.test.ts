@@ -20,6 +20,7 @@ camera_distance_to_target 2;
 camera_rotation 0 0 0;
 camera_top 0 0 1;
 fov 50;
+formula_1 2;
 light1_is_defined true;
 light1_position 1 0 2;
 light1_intensity 1;
@@ -70,6 +71,9 @@ function request(scene: { path: string; sha256: string }): AnimationSubmitInput 
       { time: 0, surfaceColor: [65535, 0, 0], luminosity: 0, metallic: false, surfaceRoughness: 0.2 },
       { time: 1, surfaceColor: [0, 65535, 0], luminosity: 1, metallic: true, surfaceRoughness: 0.8 },
     ] }],
+    formulas: [{ slot: 1, formula: "mandelbulb", easing: "linear", keyframes: [
+      { time: 0, power: 8 }, { time: 1, power: 6 },
+    ] }],
   };
 }
 
@@ -117,6 +121,7 @@ test("finite animation jobs persist, report bounded progress, and replay idempot
     const terminal = await waitTerminal(service, submitted.job.jobId);
     assert.equal(terminal.state, "succeeded"); assert.equal(terminal.progress.completedFrames, 6);
     assert.equal(terminal.artifact?.mediaType, "video/mp4");
+    assert.deepEqual(terminal.request.formulaSlots, [1]);
     assert.equal(JSON.stringify(terminal).includes("keyframes"), false);
     assert.equal(JSON.stringify(terminal).includes(context.root), false);
     const replay = await service.submit(request(context.scene));
