@@ -32,7 +32,7 @@ async function hashFile(filename: string): Promise<string> {
   } finally { await handle.close(); }
 }
 
-async function admit(config: ServerConfig): Promise<BinaryAdmission> {
+export async function admitAnimationBinaries(config: ServerConfig): Promise<BinaryAdmission> {
   if (process.platform !== "win32" || config.encoderRoot === undefined || config.ffmpeg === undefined || config.ffmpegSha256 === undefined ||
       config.ffprobe === undefined || config.ffprobeSha256 === undefined || config.supervisor === undefined || config.supervisorSha256 === undefined) {
     throw new Error("ENCODER_UNAVAILABLE");
@@ -87,13 +87,13 @@ export class AnimationRuntime implements AnimationExecutor {
   constructor(readonly config: ServerConfig, readonly tools: ToolService, readonly executeProcess: ExecuteProcess = runProcess) {}
 
   async admit(): Promise<void> {
-    await admit(this.config);
+    await admitAnimationBinaries(this.config);
     const probe = await this.tools.runtime.probe();
     if (!probe.available || !probe.versionMatched) throw new Error(probe.admissionError ?? "EXECUTABLE_VERSION_MISMATCH");
   }
 
   async execute(record: AnimationJobRecord, callbacks: Parameters<AnimationExecutor["execute"]>[1]): Promise<AnimationExecutionResult> {
-    const binaries = await admit(this.config);
+    const binaries = await admitAnimationBinaries(this.config);
     const current = await this.tools.scenes.requireProvenance(record.scene.path, record.scene.sha256);
     if (current.manifest.scene.revision !== record.scene.revision) throw new Error("WORKSPACE_STALE_REVISION");
     const reservePerFrame = Math.min(64 * 1024 * 1024, record.request.width * record.request.height * 4 + 1024 * 1024);
@@ -158,7 +158,7 @@ export class AnimationRuntime implements AnimationExecutor {
   }
 
   async verifyPrepared(record: AnimationJobRecord, artifact: ManifestArtifact): Promise<void> {
-    const binaries = await admit(this.config);
+    const binaries = await admitAnimationBinaries(this.config);
     if (artifact.kind !== "video" || artifact.mediaType !== "video/mp4" || artifact.width === undefined || artifact.height === undefined ||
         artifact.durationMs === undefined || artifact.fps === undefined || artifact.frameCount === undefined) throw new Error("JOB_TRANSACTION_FAILED");
     const file = await this.tools.policy.readManagedArtifact(artifact.logicalPath, ANIMATION_POLICY.maximumMp4Bytes);

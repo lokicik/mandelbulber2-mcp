@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { AnimationRuntime } from "../src/animation-runtime.js";
+import { admitAnimationBinaries, AnimationRuntime } from "../src/animation-runtime.js";
 import { AnimationService } from "../src/animation-service.js";
 import type { ServerConfig } from "../src/config.js";
 import type { ProcessExecutor } from "../src/mandelbulber.js";
@@ -97,4 +97,24 @@ test("animation runtime renders verified frames, admits one verified MP4, and re
     const admitted = await tools.foundation.readArtifact(terminal.workspaceId, terminal.artifact.artifactId, "video");
     assert.equal(admitted.file.bytes.length, 64); assert.equal(admitted.artifact.frameCount, 6);
   } finally { await service.shutdown(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("animation binary admission rejects changed encoder and supervisor identities", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "mandelbulber-animation-admission-"));
+  try {
+    const encoderRoot = path.join(root, "encoder"); await mkdir(encoderRoot);
+    const ffmpeg = path.join(encoderRoot, "ffmpeg.exe"); const ffprobe = path.join(encoderRoot, "ffprobe.exe");
+    const supervisor = path.join(root, "supervisor.exe");
+    await writeFile(ffmpeg, "ffmpeg"); await writeFile(ffprobe, "ffprobe"); await writeFile(supervisor, "supervisor");
+    const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+    const base: ServerConfig = {
+      templateRoot: path.join(root, "templates"), workRoot: path.join(root, "work"),
+      executable: undefined, executableRoot: undefined, executableSha256: undefined,
+      encoderRoot, ffmpeg, ffmpegSha256: hash("ffmpeg"), ffprobe, ffprobeSha256: hash("ffprobe"),
+      supervisor, supervisorSha256: hash("supervisor"), capabilityProfile: "advanced",
+    };
+    await admitAnimationBinaries(base);
+    await assert.rejects(() => admitAnimationBinaries({ ...base, ffmpegSha256: "0".repeat(64) }), /ENCODER_IDENTITY_CHANGED/);
+    await assert.rejects(() => admitAnimationBinaries({ ...base, supervisorSha256: "0".repeat(64) }), /SUPERVISOR_IDENTITY_CHANGED/);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
