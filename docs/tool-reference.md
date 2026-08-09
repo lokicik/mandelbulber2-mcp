@@ -1,9 +1,9 @@
 # Tool and resource reference
 
-Status: **current 0.9.0 public contract**
+Status: **current 0.10.0 public contract**
 Transport: **stdio only**
 Adapter: **`mandelbulber-2.34-windows`**
-Inventory: **23 tools, 3 resource templates**
+Inventory: **26 tools, 3 resource templates**
 
 All inputs/outputs are strict; unknown fields fail. Every result contains `ok`, UUID `operationId`, exact version or `null`, and bounded `diagnostics`. Failures set MCP `isError: true`. Public data omits absolute paths, executable paths, raw argv, environments, credentials, stacks, and internal PIDs.
 
@@ -104,12 +104,35 @@ Input `{ "jobId": "<uuid>" }`. Queued work cancels without spawn; running work t
 
 Job records remain readable across restart. Running records recover to `JOB_INTERRUPTED`; exact prepared transactions complete, unadmitted staged files are removed, and contradictory evidence quarantines the workspace.
 
+## Finite animation jobs
+
+Animations require administrator profile `advanced`, a configured Win32 supervisor, and exact root/path/SHA-256 values for FFmpeg and FFprobe. Clients cannot provide binaries, native paths, codecs, filters, flags, timeouts, or profiles.
+
+### `animation_submit`
+
+The request uses the current managed scene/hash/revision, a safe output name, even width/height, duration, FPS, and reviewed tracks:
+
+- duration 1–10 seconds, FPS 6–12, at most 120 frames;
+- even dimensions 64–512, at most 262,144 pixels;
+- one camera track with position, target, and FOV keyframes;
+- optional unique light IDs 1–5 with position, intensity, and RGB keyframes;
+- optional unique material IDs 1–64 with surface RGB, luminosity, metallic, and roughness keyframes;
+- `linear|smoothstep` easing and optional safe idempotency key.
+
+Every track has 2–32 strictly increasing keyframes, starts at zero, and ends at `durationSeconds`. Referenced light/material records must already be defined, unique, unscripted, and reviewed. The canonical scene is never mutated; each frame is an ephemeral byte-preserving derivative.
+
+### `animation_status` and `animation_cancel`
+
+Both accept one opaque job UUID. Status phases are `queued|rendering|encoding|verifying|admitting|complete|failed|cancelled` and report completed/total frames. Cancel terminates the active supervisor Job Object and removes unadmitted frames/scenes/video. A successful job contains one opaque `video/mp4` artifact with exact hash, size, width, height, duration, FPS, and frame count.
+
+Each frame must pass PNG verification. The server then invokes fixed H.264/yuv420p FFmpeg argv, verifies container/codec/pixel format/dimensions/rate/count/duration/size with hash-pinned FFprobe, and transactionally admits the MP4. Restart completes an exact prepared video transaction or fails/quarantines contradictory evidence.
+
 ## Resources
 
 | URI | MIME | Enforcement |
 | --- | --- | --- |
 | `mandelbulber://schema/{adapter}/{category}` | `application/json` | exact adapter/reviewed category, bounded JSON |
-| `mandelbulber://workspace/{workspaceId}/artifact/{artifactId}` | `image/png` | current manifest authorization plus identity/hash/size/PNG verification |
+| `mandelbulber://workspace/{workspaceId}/artifact/{artifactId}` | `image/png` or `video/mp4` | current manifest authorization plus identity/hash/size/type verification |
 | `mandelbulber://workspace/{workspaceId}/log/{logId}` | `text/plain` | current manifest authorization, bounded text, no NUL |
 
 ## Limits
@@ -126,7 +149,8 @@ Job records remain readable across restart. Running records recover to `JOB_INTE
 | scene/line/records | 8 MiB / 64 KiB / 10,000 | same |
 | stdout/stderr | 64 KiB each | same |
 | jobs | 10,000 records, 256 KiB each, 64 MiB store | same |
+| finite animation | 1–10 s, 6–12 FPS, ≤120 frames, 64–512 even dimensions | one concurrent; 900 s; 128 MiB MP4 |
 
 ## Not registered
 
-Assets, animations, voxel export, GPU/OpenCL, Linux, and additional versions are future exact modules. Netrender/trusted code templates are blocked upstream. GUI automation, arbitrary shell/argv/override/path/environment/endpoint/script/code, and Mandelbulber common queue are permanently excluded.
+Assets, longer/production animations, voxel export, GPU/OpenCL, Linux, and additional versions are future exact modules. Formula morphing and Mandelbulber animation tables are not exposed. Netrender/trusted code templates are blocked upstream. GUI automation, arbitrary shell/argv/override/path/environment/endpoint/script/code/codec, and Mandelbulber common queue are permanently excluded.

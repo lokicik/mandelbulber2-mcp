@@ -1,6 +1,6 @@
 # Mandelbulber 2.34 runtime verification matrix
 
-Last reconciled/executed: **2026-07-22**
+Last reconciled/executed: **2026-08-09**
 Executable: `C:\Program Files\Mandelbulber2\mandelbulber2.exe`
 SHA-256: `234cd82629f47909e2aaa3446f10c691a2cccb081dfc093c962f0129e9892779`
 
@@ -36,6 +36,7 @@ This is a pass/fail/blocked runtime ledger. It separates completed evidence from
 | T23 | dependency audit | `pass with residual` | 0 high/critical; 2 moderate Hono static-server findings, stdio path only |
 | T24 | 640×480 production-class real render | `historical pre-gate pass` | policy/artifact path accepted the PNG before final ACL enforcement; current writable development root is rejected |
 | T25 | signed helper | `blocked-external` | no Authenticode certificate supplied |
+| T26 | finite 10-second animation | `pass` | 120/120 PNG frames; H.264/yuv420p 320×240 at 12 FPS; exact 10.000 s MP4; opaque resource SHA match |
 
 ## Reproduce the normal suite
 
@@ -45,7 +46,23 @@ npm ci
 npm run check
 ```
 
-Expected current result: 89 discovered, 86 pass, 3 skip, 0 fail. The skips are real-binary/disconnect and privilege-gated symlink cases.
+Expected current result: 103 discovered, 100 pass, 3 skip, 0 fail. The skips are real-binary/disconnect and privilege-gated symlink cases.
+
+## Reproduce the real finite animation
+
+Configure the exact executable, template/work roots, supervisor, and advanced profile as above, plus:
+
+```powershell
+$env:MANDELBULBER_CAPABILITY_PROFILE = 'advanced'
+$env:MANDELBULBER_ENCODER_ROOT = 'C:\ffmpeg\bin'
+$env:MANDELBULBER_FFMPEG = 'C:\ffmpeg\bin\ffmpeg.exe'
+$env:MANDELBULBER_FFMPEG_SHA256 = '<reviewed lowercase sha256>'
+$env:MANDELBULBER_FFPROBE = 'C:\ffmpeg\bin\ffprobe.exe'
+$env:MANDELBULBER_FFPROBE_SHA256 = '<reviewed lowercase sha256>'
+npm run test:real-animation
+```
+
+Expected: `animation_submit` renders 120 verified frames and reaches `succeeded`; output metadata is H.264/yuv420p, 320×240, `12/1`, 120 frames, and `10.000000` seconds; the opaque resource bytes match manifest size/SHA-256. The 2026-08-09 evidence was 874,299 bytes with SHA-256 `a69d48b2776f55d5fe32b017ef67ca29e1bde33fabe6ce1e1ee39a137fc46a58`. Frame scenes/PNGs/logs must be absent after admission.
 
 ## Reproduce the complete real adapter suite
 
@@ -148,4 +165,4 @@ Expected: `Status : Valid` and the published hash exactly matches packaging/conf
 
 ## Post-1.0/non-gating research
 
-T14 scripts remain excluded even if tested. T15/T16 animations and future voxel/GPU/assets require their own finite-job modules. T17 common queue and T18 GUI behavior remain excluded and do not block 1.0.
+T14 scripts remain excluded even if tested. T15/T16 refer specifically to Mandelbulber's native flight/keyframe CLI modes and remain excluded; MCP 0.10 animation is a separate server-owned finite frame job. Future voxel/GPU/assets require their own modules. T17 common queue and T18 GUI behavior remain excluded and do not block 1.0.

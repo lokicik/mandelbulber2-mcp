@@ -138,3 +138,21 @@ stdout line are therefore not proof that a usable file was produced.
 populate per-user directories before `--logfilepath` is processed. A standalone
 server must run it with an isolated home/profile and controlled working directory;
 otherwise a nominally read-only probe has host-side effects.
+
+## Standalone MCP 0.10 implementation addendum
+
+The tables above remain historical upstream 2.35-dev source evidence. The current
+runtime target is the separately reviewed Mandelbulber 2.34 Windows adapter. These
+standalone modules implement the finite video surface without calling
+Mandelbulber's native animation or queue modes:
+
+| MCP source | Symbol/responsibility |
+|---|---|
+| `src/animation-contracts.ts` | Strict 1–10 second, 6–12 FPS, even 64–512 pixel request and reviewed track schemas. |
+| `src/animation-keyframes.ts` | Deterministic interpolation and byte-preserving per-frame camera/light/material scene construction. |
+| `src/animation-service.ts` | Persistent submit/status/cancel operations, idempotency, restart reconciliation, and terminal state handling. |
+| `src/animation-runtime.ts` | SHA-256 binary admission, supervised CPU frame renders, PNG verification, fixed FFmpeg encoding, MP4 admission, and staging cleanup. |
+| `src/animation-store.ts` | Versioned job records and crash-safe animation transaction persistence. |
+| `src/mp4.ts` | ISO BMFF marker checks plus exact FFprobe codec, pixel format, dimensions, frame rate, frame count, duration, and size verification. |
+| `src/manifest.ts`, `src/resource-service.ts` | Video artifact producer metadata and opaque, bounded, hash-checked MCP resource reads. |
+| `scripts/real-complex-animation.mjs` | End-to-end stdio MCP acceptance harness for the verified 120-frame, 10-second render. |

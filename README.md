@@ -2,24 +2,25 @@
 
 > Safe, exact-version scene control and verified rendering for Mandelbulber 2.34.
 
-![Version](https://img.shields.io/badge/version-0.9.0-2f81f7)
+![Version](https://img.shields.io/badge/version-0.10.0-2f81f7)
 ![Node](https://img.shields.io/badge/Node.js-24.12-5fa04e)
 ![Mandelbulber](https://img.shields.io/badge/Mandelbulber-2.34-e67e22)
 ![Transport](https://img.shields.io/badge/MCP-stdio-6f42c1)
-![Tests](https://img.shields.io/badge/tests-89-success)
+![Tests](https://img.shields.io/badge/tests-103-success)
 
-Mandelbulber MCP is a standalone stdio server for managed `.fract` workspaces. It inspects trusted templates, applies reviewed byte-preserving edits, runs fixed CPU/PNG render jobs, and verifies every output independently. Mandelbulber exit code zero and `Image saved` are diagnostic only—not proof of success.
+Mandelbulber MCP is a standalone stdio server for managed `.fract` workspaces. It inspects trusted templates, applies reviewed byte-preserving edits, runs fixed CPU stills and finite animations, and verifies every PNG/MP4 independently. Mandelbulber exit code zero and `Image saved` are diagnostic only—not proof of success.
 
 ## What works today
 
-The server exposes 23 strict tools:
+The server exposes 26 strict tools:
 
 - the stable probe, inspect, clone, safe-patch, static-validation, and synchronous-preview workflow;
 - reviewed schema queries, typed batch edits, camera controls, lights 1–5, materials 1–64, and curated Mandelbulb/Mandelbox/Menger formula stacks;
 - persistent manifest-v2 workspaces with status, diff, archive, token-gated delete, and explicit legacy upgrade;
 - finite preview/production still jobs with submit, status, cancel, idempotency, recovery, and transaction-safe artifact admission.
+- finite 1–10 second camera/light/material animations with persistent submit/status/cancel jobs, 6–12 FPS, and verified H.264 MP4 output.
 
-Three read-only MCP resource templates expose reviewed schemas and manifest-authorized PNG/log artifacts through opaque URIs. Clients never supply host paths, executables, flags, environments, shell commands, scripts, formula source, or network endpoints.
+Three read-only MCP resource templates expose reviewed schemas and manifest-authorized PNG/MP4/log artifacts through opaque URIs. Clients never supply host paths, executables, codecs, flags, environments, shell commands, scripts, formula source, or network endpoints.
 
 ## Requirements
 
@@ -27,6 +28,7 @@ Three read-only MCP resource templates expose reviewed schemas and manifest-auth
 - Node.js `24.12.x` (`.nvmrc`)
 - exact Mandelbulber CLI `2.34`
 - an administrator-reviewed executable SHA-256
+- administrator-reviewed FFmpeg and FFprobe SHA-256 values for animations
 - disjoint trusted-template and private work roots
 
 The checked-in Win32 Job Object supervisor is a hash-pinned **unsigned development binary**. The server actively rejects production launches unless the helper confirms a non-elevated NTFS host, reparse-free roots, writable work storage, and non-writable executable/template roots. A signed helper and a passing restricted-account deployment report are still required before a production `1.0` release.
@@ -40,7 +42,7 @@ npm run check
 npm run build
 ```
 
-The normal suite currently discovers 89 tests; three remain gated by real-binary or Windows privilege conditions.
+The normal suite currently discovers 103 tests; 100 pass and three remain gated by real-binary or Windows privilege conditions.
 
 ## Configure a preview server
 
@@ -64,6 +66,8 @@ probe -> inspect template -> clone -> patch with hash/revision
       -> validate static subset -> render -> read verified artifact
 ```
 
+With the administrator `advanced` profile and reviewed encoder binaries, the final step may instead be `animation_submit -> animation_status -> MP4 resource read`.
+
 ## Safety defaults
 
 - exact adapter `mandelbulber-2.34-windows`; unknown versions fail closed;
@@ -72,6 +76,7 @@ probe -> inspect template -> clone -> patch with hash/revision
 - fixed argv with `shell: false`, isolated per-workspace profiles, bounded stdout/stderr, Job Object process-tree cleanup;
 - immutable templates, managed logical paths, hash/revision preconditions, atomic edits, transaction journals, quarantine on contradictory recovery evidence;
 - valid signature/IHDR, exact dimensions, size, containment, identity, hash, and manifest admission required for render success.
+- animations are CPU-only H.264/yuv420p MP4, 1–10 seconds, 6–12 FPS, at most 120 verified frames and 512×512; FFmpeg/FFprobe argv is server-fixed.
 
 Run the production deployment gate under the intended service identity:
 
@@ -83,7 +88,7 @@ It must report `passed: true`. This development checkout currently fails because
 
 ## Scope boundary
 
-Animations, approved assets, voxel export, GPU/OpenCL, Linux, and additional exact versions are post-1.0 modules. Netrender and trusted code-bearing templates are blocked on a structured upstream interface. GUI automation, arbitrary command/flag/override access, client scripts/code/endpoints, and Mandelbulber common queue are permanently excluded.
+Longer/production animations, approved assets, voxel export, GPU/OpenCL, Linux, and additional exact versions remain future modules. Netrender and trusted code-bearing templates are blocked on a structured upstream interface. GUI automation, arbitrary command/flag/override/codec access, client scripts/code/endpoints, and Mandelbulber common queue are permanently excluded.
 
 ## Documentation
 

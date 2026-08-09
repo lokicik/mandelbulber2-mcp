@@ -1,6 +1,6 @@
 # Operator guide
 
-Last reconciled: **2026-07-22**
+Last reconciled: **2026-08-09**
 Supported runtime: **exact Mandelbulber 2.34 on Windows x64**
 
 ## Install
@@ -40,7 +40,7 @@ node .\dist\src\index.js
 | `preview` | stable workflow, schema/workspaces/resources, synchronous/queued preview stills |
 | `creative` | preview plus reviewed camera/quality/light/material/formula controls |
 | `production` | creative plus administrator-bounded larger still jobs, only when explicitly enabled |
-| `advanced` | no additional tools yet |
+| `advanced` | creative plus bounded finite camera/light/material animation jobs |
 | `restricted` | no netrender/code-bearing tools; blocked upstream |
 
 The client cannot raise the configured ceiling.
@@ -75,6 +75,31 @@ $env:MANDELBULBER_JOB_RETENTION_DAYS = '30'
 
 Invalid settings prevent startup. Clients cannot override them.
 
+## Finite animation configuration
+
+Animations are disabled unless the profile is `advanced` or higher and all five encoder settings plus the Win32 supervisor are configured. Point to real binaries, not package-manager shim executables, and review the hashes after every update.
+
+```powershell
+$env:MANDELBULBER_CAPABILITY_PROFILE = 'advanced'
+$env:MANDELBULBER_SUPERVISOR = 'C:\mandelbulber-mcp\native\win32-x64\mandelbulber-supervisor.exe'
+$env:MANDELBULBER_SUPERVISOR_SHA256 = '<reviewed helper sha256>'
+$env:MANDELBULBER_ENCODER_ROOT = 'C:\ffmpeg\bin'
+$env:MANDELBULBER_FFMPEG = 'C:\ffmpeg\bin\ffmpeg.exe'
+$env:MANDELBULBER_FFMPEG_SHA256 = '<reviewed lowercase sha256>'
+$env:MANDELBULBER_FFPROBE = 'C:\ffmpeg\bin\ffprobe.exe'
+$env:MANDELBULBER_FFPROBE_SHA256 = '<reviewed lowercase sha256>'
+```
+
+The server rechecks FFmpeg, FFprobe, and supervisor identity/hash on submission and execution. It uses fixed H.264/yuv420p settings. The MCP client cannot choose the encoder, codec, preset, CRF, filter, native path, or timeout.
+
+Reproduce the checked-in 10-second camera/two-light/material workflow after building:
+
+```powershell
+npm run test:real-animation
+```
+
+The command requires the exact executable/template/work/supervisor/encoder environment above. It renders 120 verified 320×240 PNG frames, packages a 12 FPS MP4, reads the opaque MCP resource, and checks its SHA-256/size against the admitted artifact.
+
 ## Restricted Windows account and ACL setup
 
 Create a dedicated standard user through normal Windows administration policy. Do not add it to Administrators. Give it:
@@ -105,8 +130,8 @@ mandelbulber_probe
   -> fract_clone
   -> scene_get / scene_patch / camera_set / light_manage / material_manage / formula_stack_set
   -> fract_validate (static subset)
-  -> fract_render_preview or render_submit
-  -> render_status / resource read
+  -> fract_render_preview / render_submit / animation_submit
+  -> render_status / animation_status / resource read
 ```
 
 Every mutation uses the current scene SHA-256 and revision. On stale results, call `workspace_status`/`scene_get`, review, and retry; never blindly replay against a changed scene.
@@ -116,6 +141,8 @@ Every mutation uses the current scene SHA-256 and revision. On stale results, ca
 `render_submit` accepts `renderClass: preview|production` and an optional safe `idempotencyKey`. The same key/request returns the existing job; a changed request returns `JOB_IDEMPOTENCY_CONFLICT`.
 
 Use `render_cancel` for queued/running jobs. Timeout/cancel/shutdown terminates the native Job Object and its renderer descendants. Restart reconciliation fails interrupted work, completes exact prepared transactions, removes unadmitted staged output, or quarantines contradictory workspaces.
+
+Use `animation_cancel` for finite video jobs. Frame scenes/PNGs are staging-only and are removed after MP4 admission; failed/cancelled work exposes no video. The final artifact is admitted only after exact FFprobe metadata and hash verification.
 
 A quarantined workspace is read-only and cannot be cleared by an MCP client. Preserve its manifest/job/transaction/audit files for administrator investigation.
 
@@ -137,6 +164,7 @@ npm run check
 npm audit --omit=dev
 npm run test:runtime-hardening
 npm run test:real-crash-containment
+npm run test:real-animation
 npm run check:windows-production
 ```
 
@@ -151,6 +179,9 @@ The real-render commands and exact expected results are in [unresolved-tests.md]
 | `EXECUTABLE_VERSION_MISMATCH` | CLI did not report exact 2.34 |
 | `SUPERVISOR_UNAVAILABLE` / `SUPERVISOR_IDENTITY_CHANGED` | helper missing or hash mismatch |
 | `SUPERVISOR_HOST_UNSAFE` | identity, NTFS/reparse topology, work-root write, or executable/template read-only check failed |
+| `ENCODER_UNAVAILABLE` / `ENCODER_IDENTITY_CHANGED` | FFmpeg/FFprobe configuration, regular-file identity, containment, or hash failed |
+| `ARTIFACT_INVALID_MP4` / `ARTIFACT_VIDEO_MISMATCH` | MP4 container or exact FFprobe metadata failed |
+| `ANIMATION_INTERRUPTED` | startup failed an unfinished animation and exposed no partial artifact |
 | `POLICY_UNSUPPORTED_CAPABILITY` | selected render/control exceeds administrator profile/configuration |
 | `POLICY_QUOTA_EXCEEDED` | dimension/storage/process policy rejected the request |
 | `WORKSPACE_STALE_REVISION` / `PATCH_STALE_HASH` | refresh state before retrying |
@@ -163,4 +194,4 @@ Requested Mandelbulber log files may be absent. Treat bounded stdout/stderr and 
 
 ## Prohibited operation
 
-Never expose or add client fields for host paths, raw argv, overrides, executable selection, environment, network endpoints, scripts, custom formula source, common queue, or GUI control. Future assets/animations/voxel/GPU/version/platform support must use the separate reviewed modules in the master plan.
+Never expose or add client fields for host paths, raw argv, overrides, executable/encoder/codec selection, environment, network endpoints, scripts, custom formula source, common queue, or GUI control. Future assets/expanded animations/voxel/GPU/version/platform support must use the separate reviewed modules in the master plan.

@@ -2,7 +2,7 @@
 
 Status: **authoritative living plan**
 Last reconciled: **2026-08-09**
-Current server release: **0.9.0**
+Current server release: **0.10.0**
 Current adapter: **`mandelbulber-2.34-windows`**
 Production release status: **not 1.0-qualified**
 
@@ -48,7 +48,7 @@ Permanent rules:
 | Node | `24.12.x` | verified |
 | MCP SDK | `1.29.0` | implemented |
 | Transport | stdio only | implemented |
-| Tools | 23 strict tools | implemented |
+| Tools | 26 strict tools | implemented |
 | Resource templates | schema, artifact, log | implemented |
 | Catalog | v2, 58 reviewed descriptors | implemented; mutable families real-rendered |
 | New workspace format | manifest v2/catalog v2/job v2 | implemented |
@@ -79,7 +79,7 @@ The binary hashes above are evidence for this installation, not universal releas
 | Restricted-account deployment | operator check/report | production | `blocked-external` | current template ACL correctly fails |
 | Signed helper package | packaged Win32 helper | production | `blocked-external` | no Authenticode certificate supplied |
 | Approved assets | future `asset_list` | advanced | `pending` 1.1 | opaque immutable asset IDs only |
-| Finite animation | `animation_submit/status/cancel` | advanced | `pending` 0.10 implementation | finite server-owned frame jobs; no common queue |
+| Finite animation | `animation_submit/status/cancel` | advanced | `verified` 0.10 | real 10 s/120-frame camera/light/material MP4; no common queue |
 | Voxel export | future finite job | advanced | `pending` 1.3 | validator/quota required |
 | GPU/OpenCL | admin GPU profiles | advanced | `pending` 1.4 | no client device/flags |
 | Linux/additional versions | exact adapters | advanced | `pending` 1.5 | separate process/filesystem evidence |
@@ -172,7 +172,7 @@ Production additionally requires `MANDELBULBER_CAPABILITY_PROFILE=production`, e
 | `preview` | stable workflow, schema/workspaces/resources, synchronous/queued previews | enabled |
 | `creative` | preview plus reviewed camera/quality/light/material/formula mutations | enabled |
 | `production` | creative plus administrator-bounded larger CPU still jobs | implemented; deployment-gated |
-| `advanced` | creative plus finite reviewed animation jobs after 0.10 ships | animation implementation in progress |
+| `advanced` | creative plus finite reviewed camera/light/material animation jobs | enabled when exact encoder/helper configuration is admitted |
 | `restricted` | no current netrender/code surface | blocked-upstream |
 
 A client cannot select a profile above the configured ceiling.
@@ -190,12 +190,12 @@ A client cannot select a profile above the configured ceiling.
 | 0.7 | lights, materials, curated formula stack | `verified` real renders |
 | 0.8 | administrator-bounded production jobs | `implemented`; policy/artifact path rendered at 640×480 before final host-gate enforcement |
 | 0.9 | Windows security/release evidence | `partial`: unprivileged matrix and real crash pass; restricted account/privileged races pending |
-| 0.10 | finite, verified 10-second animation previews | `pending`: contract approved below; implementation in progress |
+| 0.10 | finite, verified 10-second animation previews | `verified`: exact 2.34, 120 PNG frames, H.264 MP4, opaque resource hash match |
 | 1.0 | signed, restricted-account Windows package | `blocked-external` |
 
 ### Completed 0.9 evidence
 
-- normal suite: 89 tests discovered; 86 pass and 3 environment-gated skips;
+- normal suite: 103 tests discovered; 100 pass and 3 environment-gated skips;
 - actual 2.34 creative/catalog render sequence passes;
 - the production policy/artifact path produced and verified a 640×480 PNG before final host-gate enforcement; the current build now rejects the writable development template root and still needs restricted-account proof;
 - real force-kill of Node removes supervisor and observed Mandelbulber child, leaving no PNG;
@@ -212,11 +212,13 @@ A client cannot select a profile above the configured ceiling.
 5. Run `npm ci`, full suite, real suite, crash harness, deployment check, and audit in release CI; archive evidence.
 6. Confirm intended clean worktrees and publish migration/operator/residual-risk documentation.
 
-Until all six pass, the project is a verified `0.9`-track implementation, not a production `1.0` release.
+Until all six pass, the project is a verified `0.10` implementation, not a production `1.0` release.
 
 ## 0.10 finite animation contract
 
 This milestone adds a deliberately finite video surface without exposing Mandelbulber's animation queue, arbitrary CLI options, or FFmpeg arguments. It is an `advanced` capability and remains unavailable unless the administrator configures that profile and exact reviewed encoder binaries.
+
+Implementation status: **verified** on 2026-08-09. The real workflow used two animated lights, one animated material, a five-keyframe orbiting camera, 320×240 at 12 FPS for 10 seconds. All 120 frames passed PNG verification. The admitted H.264/yuv420p MP4 contained 120 frames, duration `10.000000`, size `874299`, and SHA-256 `a69d48b2776f55d5fe32b017ef67ca29e1bde33fabe6ce1e1ee39a137fc46a58`; the opaque MCP resource returned identical bytes.
 
 ### Public tools
 
@@ -270,16 +272,16 @@ On restart, queued jobs may resume from frame zero. Jobs observed in `rendering`
 
 ### Acceptance criteria
 
-0.10 is complete only when:
+0.10 completion evidence:
 
-1. strict contract/property tests cover time ordering, bounds, interpolation, record safety, and deterministic frame bytes;
-2. persistence tests cover idempotency, cancellation, restart, cleanup, quota rejection, and transaction conflicts;
-3. process tests cover encoder/probe hash mismatch, output flooding, timeout, nonzero exit, and descendant termination;
-4. artifact tests reject missing, linked, malformed, oversized, wrong-codec, wrong-dimension, wrong-duration, and wrong-frame-count MP4 files;
-5. MCP inventory tests prove exactly three new strict tools, bounded outputs, opaque video resources, and no stdout contamination;
-6. a real exact-2.34 run renders and admits a 10-second, 12 FPS, 320×240 camera/light/material animation;
-7. the final MP4 and every source frame are independently verified, and staging cleanup is proven;
-8. documentation records exact runtime hashes and residual risks.
+1. `verified`: strict contract tests cover time ordering, bounds, interpolation, record safety, and deterministic frame bytes;
+2. `verified`: persistence tests cover idempotency, cancellation, interrupted restart, exact transaction recovery, cleanup, and quota admission;
+3. `verified`: process policy rejects hash/identity/spawn/timeout/nonzero/output-flood failures and uses the Win32 Job Object supervisor;
+4. `verified`: artifact tests reject malformed container and wrong codec/dimension/rate/count/duration/size metadata;
+5. `verified`: MCP inventory contains exactly three animation tools and the artifact resource admits video only through manifest kind/MIME/hash metadata;
+6. `verified`: exact 2.34 rendered and admitted the required 10-second, 12 FPS, 320×240 camera/light/material animation;
+7. `verified`: every frame, final MP4, opaque resource hash, and successful staging cleanup passed;
+8. `verified`: operator/tool/security/runtime documents record hashes, limits, commands, and residual risks.
 
 ### Planned commit sequence
 

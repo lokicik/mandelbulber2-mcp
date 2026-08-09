@@ -1,7 +1,7 @@
 # Compatibility matrix
 
-Last reconciled: **2026-07-22**
-Server release: **0.9.0**
+Last reconciled: **2026-08-09**
+Server release: **0.10.0**
 
 ## Engine adapters
 
@@ -23,6 +23,7 @@ Compatibility is never inferred from a version range. A new adapter needs source
 | native helper protocol | 1 |
 | development helper SHA-256 | `65d1e0201cf25eb41fe530a92d1b5b39aad721264a8f9b02ff16b26622f7e7c7` |
 | helper signing | development-unsigned; 1.0 blocked |
+| local FFmpeg / FFprobe | `7.1-full_build-www.gyan.dev`; exact deployment hashes required for animation |
 
 These hashes are deployment evidence for this machine, not universal Mandelbulber distribution hashes.
 
@@ -32,7 +33,7 @@ The original six tool names and shared result envelope are stable through `1.x`:
 
 `mandelbulber_probe`, `fract_inspect`, `fract_clone`, `fract_patch_safe`, `fract_validate`, and `fract_render_preview`.
 
-The current release registers 23 strict tools and three resource templates. Additions do not permit unknown fields or weaken the six stable inputs.
+The current release registers 26 strict tools and three resource templates. Additions do not permit unknown fields or weaken the six stable inputs.
 
 ## Persistence compatibility
 
@@ -43,6 +44,7 @@ The current release registers 23 strict tools and three resource templates. Addi
 | manifest v2/catalog v2 | yes | current hash/revision policy | current |
 | job record v1 | yes | recovery/status only | not rewritten in place |
 | job record v2 | yes | current jobs/transactions/idempotency | current |
+| animation job/transaction v1 | yes | current finite animation jobs/idempotency/recovery | current |
 
 No workspace or job is silently rewritten during startup.
 
@@ -53,7 +55,8 @@ No workspace or job is silently rewritten during startup.
 | fixed CPU PNG preview | verified |
 | administrator-bounded CPU production still | implemented; policy/artifact path verified before the final host gate; restricted deployment blocked |
 | camera, reviewed quality, lights/materials, curated formulas | verified real renders |
-| animations/assets/voxel/GPU | not registered; post-1.0 |
+| 1–10 s camera/light/material animation, H.264 MP4 | verified real 120-frame run; exact encoder/helper config required |
+| longer animations/assets/voxel/GPU | not registered; future modules |
 | netrender/scripts/custom formula source | blocked/excluded |
 | GUI/common queue/arbitrary CLI | excluded |
 

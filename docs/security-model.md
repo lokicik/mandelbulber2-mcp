@@ -1,7 +1,7 @@
 # Mandelbulber MCP security model
 
-Status: **current 0.9.0 security contract**
-Last reconciled: **2026-07-22**
+Status: **current 0.10.0 security contract**
+Last reconciled: **2026-08-09**
 Production status: **implementation complete; 1.0 deployment/signing gates remain**
 
 This document is normative. The server treats MCP inputs, scene bytes, Mandelbulber output, artifacts, and persisted records as untrusted. Administrator configuration is trusted only after admission; the native renderer remains inside a constrained process/filesystem boundary.
@@ -13,7 +13,7 @@ This document is normative. The server treats MCP inputs, scene bytes, Mandelbul
 | administrator configuration | executable/root/hash, helper/hash, template/work roots, profile, limits | startup schema/path validation; never tool inputs |
 | reviewed immutable data | exact adapter, catalog v2, template hashes | checked-in policy, source anchors, read-only deployment |
 | managed mutable state | scenes, manifests, revisions, jobs, audit, artifacts | opaque IDs, containment, identity/hash, quotas, atomic writes |
-| child process | Mandelbulber 2.34 | fixed argv/env/cwd, Job Object, timeout/cancel, bounded capture |
+| child process | Mandelbulber 2.34, FFmpeg, FFprobe | fixed argv/env/cwd, Job Object, timeout/cancel, bounded capture |
 | MCP client | every tool argument/resource URI | strict schemas/profile ceiling/bounded responses |
 
 ## Command and executable boundary
@@ -28,6 +28,8 @@ mandelbulber2 --nogui --no-cli-color --format png --res WIDTHxHEIGHT
 ```
 
 `spawn` uses `shell: false`. Clients cannot supply commands, flags, overrides, formats, executables, environments, working directories, native paths, endpoints, credentials, scripts, or code.
+
+Finite animation additionally requires administrator-configured FFmpeg/FFprobe binaries below one encoder root with reviewed SHA-256 values. The server rejects links, containment changes, identity races, and hash changes before submission/execution. Encoder/probe argv is fixed; clients cannot provide codecs, filters, presets, CRF, frame patterns, paths, or timeouts.
 
 ## Native Windows supervisor
 
@@ -78,7 +80,7 @@ Manifest v2 records adapter/catalog, immutable template identity/hash, current s
 
 Archive makes a workspace immutable. Delete requires a short-lived token and fresh tree/link/identity validation. Quarantine makes a contradictory workspace read-only; clients cannot clear it.
 
-Schema, image, and log resources use opaque URIs. Reads authorize the artifact against the current manifest, enforce kind/MIME/size, reread a contained regular file, and compare exact hash. Absolute paths and environments are not returned.
+Schema, image, video, and log resources use opaque URIs. Reads authorize the artifact against the current manifest, enforce kind/MIME/size, reread a contained regular file, and compare exact hash. Absolute paths and environments are not returned.
 
 ## Job durability and recovery
 
@@ -96,6 +98,8 @@ Artifact finalization uses a transaction journal: prepare verified artifacts, ad
 
 Terminal retention defaults to 30 days and is administrator-configurable. Workspace deletion removes associated managed state. Audit/job payloads and stdout/stderr are bounded.
 
+Animation jobs have a separate strict record/transaction store, but use the same workspace-scoped idempotency, terminal retention, manifest admission, quarantine, cancellation, and restart rules. Running animations recovered without a transaction fail as `ANIMATION_INTERRUPTED`; a prepared video is exposed only when FFprobe/hash evidence and manifest identity reconcile exactly.
+
 ## Render success and cost controls
 
 Exit code and human output never establish success. A render succeeds only with a regular, contained, nonempty PNG whose signature, IHDR, dimensions, size, scene hash, SHA-256, and manifest admission all pass. Missing, empty, oversized, linked, mutated, malformed, wrong-dimension, and unexpected outputs fail.
@@ -105,6 +109,10 @@ Preview: CPU/PNG, 5–512, 262,144 pixels, 120 seconds, 64 MiB PNG.
 Production defaults: CPU/PNG, 2048 maximum dimension, 4,194,304 pixels, 600 seconds, 256 MiB PNG, 4 GiB Job memory, four Job processes, one production job, 10 GiB work storage. Compiled hard ceilings are 4096, 16,777,216 pixels, 3,600 seconds, 8 GiB, two total renders, and 50 GiB storage. Administrator settings may not exceed them.
 
 Production requires explicit profile/enable settings, dedicated-account confirmation, configured helper/executable hashes, and a successful helper host check immediately before launch. The environment confirmation alone cannot bypass the native ACL/topology test. The server scheduler—not Mandelbulber common queue—owns concurrency and recovery.
+
+Finite animation: CPU/H.264/yuv420p MP4 only; even dimensions 64–512 and 262,144 pixels; 1–10 seconds; 6–12 FPS; at most 120 individually verified PNG frames; 900-second wall limit; 128 MiB MP4; one concurrent animation. Camera, light, and material values come only from reviewed keyframe schemas. Formula morphing, assets, textures, scripts, custom code, native Mandelbulber animation tables, and common queue are not accepted.
+
+The canonical scene is never mutated by an animation. Ephemeral frame scenes and PNGs are byte-derived inside the same managed workspace, rendered through the Job Object supervisor, and removed after final admission. MP4 success requires ISO-BMFF markers plus exact FFprobe container, H.264 codec, yuv420p format, dimensions, FPS, frame count, duration, size, identity, SHA-256, and manifest transaction evidence.
 
 ## Deployment gate
 
@@ -137,11 +145,13 @@ The service identity must have no access to unrelated projects/credentials and o
 | malformed `.fract` | lexical limits, provenance, scripts/custom code rejection | implemented/tested |
 | expensive render | fixed dimensions/time/memory/process/storage/concurrency | implemented/tested |
 | false success | independent PNG and manifest verification | verified against 2.34 |
+| false video success | per-frame PNG plus fixed FFmpeg and independent FFprobe/hash/manifest verification | verified against real 10 s/120-frame run |
 | timeout/cancel orphan | Job Object/process-tree termination | verified |
 | unclean Node crash orphan | Job Object parent monitor | verified with real renderer |
 | crash finalization split-brain | transaction journal/reconciliation/quarantine | implemented/tested |
 | output flooding | bounded capture and payload schemas | implemented/tested |
 | artifact exfiltration | opaque manifest authorization, MIME/hash/size | implemented/tested |
+| encoder/codec injection | administrator-only root/path/hash; fixed FFmpeg/FFprobe argv | implemented/tested |
 | accidental final render | preview default; production explicit/admin-limited | implemented/tested |
 | client scripts/custom code/network | no public surface | excluded/blocked-upstream |
 
@@ -156,4 +166,4 @@ The remaining 1.0 blockers are external/operational:
 
 Residual product risks remain even after those gates: native Qt/image/formula parsers are attack surfaces; trusted templates can be computationally expensive; validation is a static subset; the local Mandelbulber hash is deployment-specific; and two moderate transitive Hono static-server advisories remain in the SDK dependency graph even though this server registers only stdio.
 
-Netrender and trusted code-bearing templates remain blocked upstream. GUI automation, arbitrary commands/flags/overrides/code/endpoints, and Mandelbulber common queue remain permanently excluded.
+Netrender and trusted code-bearing templates remain blocked upstream. GUI automation, arbitrary commands/flags/overrides/code/codecs/endpoints, and Mandelbulber common queue remain permanently excluded.

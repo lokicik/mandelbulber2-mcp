@@ -4,7 +4,7 @@
 > exact 2.34 adapter. The authoritative product status and any overriding version or
 > runtime decisions are in [implementation-plan.md](implementation-plan.md).
 >
-> The six-tool MVP described here is implemented and preserved for compatibility; the current 23-tool 2.34 surface is documented in [tool-reference.md](tool-reference.md).
+> The six-tool MVP described here is implemented and preserved for compatibility; the current 26-tool 2.34 surface is documented in [tool-reference.md](tool-reference.md).
 
 # Standalone Mandelbulber MCP MVP specification
 
