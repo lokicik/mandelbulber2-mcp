@@ -51,51 +51,77 @@ try {
 
   const light1 = await call(client, "light_manage", {
     action: "patch", scenePath, expectedSha256: sha256, expectedRevision: revision, lightId: 1,
-    values: { position: [2.5, -2.5, 3], intensity: 1.4, color: [65535, 24000, 8000] },
+    values: { position: [2.5, -2.5, 3], intensity: 1.1, size: 0.6, visibility: 0.5, color: [65535, 24000, 8000] },
   });
   sha256 = light1.scene.sha256; revision = light1.lightResult.revision;
 
   const light2 = await call(client, "light_manage", {
     action: "create", scenePath, expectedSha256: sha256, expectedRevision: revision, lightId: 2,
-    values: { enabled: true, position: [-2.5, 2, 1.5], intensity: 0.8, size: 0.8, color: [6000, 26000, 65535] },
+    values: { enabled: true, position: [-2.5, 2, 1.5], intensity: 0.45, size: 0.8, visibility: 0.4, color: [6000, 26000, 65535] },
   });
   sha256 = light2.scene.sha256; revision = light2.lightResult.revision;
 
+  const light3 = await call(client, "light_manage", {
+    action: "create", scenePath, expectedSha256: sha256, expectedRevision: revision, lightId: 3,
+    values: { enabled: true, position: [0, 3, -1], intensity: 0.3, size: 1.2, visibility: 0.3, color: [18000, 65535, 24000] },
+  });
+  sha256 = light3.scene.sha256; revision = light3.lightResult.revision;
+
   const material = await call(client, "material_manage", {
     action: "patch", scenePath, expectedSha256: sha256, expectedRevision: revision, materialId: 1,
-    values: { surface_color: [62000, 18000, 5000], luminosity: 0.15, metallic: false, surface_roughness: 0.25 },
+    values: {
+      surface_color: [62000, 18000, 5000], luminosity: 0.08, metallic: false,
+      surface_roughness: 0.25, reflectance: 0.1, specular: 4, specular_width: 0.063,
+    },
   });
   sha256 = material.scene.sha256; revision = material.materialResult.revision;
 
+  const formula = await call(client, "formula_stack_set", {
+    scenePath, expectedSha256: sha256, expectedRevision: revision,
+    slot: 1, formula: "mandelbulb", parameters: { power: 2 },
+  });
+  sha256 = formula.scene.sha256; revision = formula.formulaResult.revision;
+
   const animation = await call(client, "animation_submit", {
-    scenePath, expectedSha256: sha256, expectedRevision: revision, outputName: "complex-orbit",
-    width: 320, height: 240, durationSeconds: 10, fps: 12, idempotencyKey: "real-complex-animation-v1",
+    scenePath, expectedSha256: sha256, expectedRevision: revision, outputName: "complex-morph-orbit",
+    width: 320, height: 240, durationSeconds: 10, fps: 12, idempotencyKey: "real-complex-animation-v3",
     camera: { easing: "smoothstep", keyframes: [
-      { time: 0, position: [-2.13, -2.66, 0.79], target: [-0.5, 0, 0], fov: 53.13 },
-      { time: 2.5, position: [1.3, -3.2, 1.35], target: [-0.35, 0, 0.1], fov: 47 },
-      { time: 5, position: [2.8, 0.6, 2.05], target: [-0.5, 0, 0], fov: 42 },
-      { time: 7.5, position: [-0.2, 3.1, 1.2], target: [-0.55, 0, -0.05], fov: 48 },
-      { time: 10, position: [-2.13, -2.66, 0.79], target: [-0.5, 0, 0], fov: 53.13 },
+      { time: 0, position: [-2.13, -2.66, 0.79], target: [-0.5, 0, 0], fov: 53.13, rollDegrees: 0 },
+      { time: 2, position: [0.5, -3.35, 1.2], target: [-0.4, 0, 0.05], fov: 46, rollDegrees: -18 },
+      { time: 4, position: [2.75, -0.8, 2.1], target: [-0.45, 0, 0], fov: 40, rollDegrees: 28 },
+      { time: 6, position: [1.6, 2.65, 1.55], target: [-0.55, 0, -0.08], fov: 44, rollDegrees: 12 },
+      { time: 8, position: [-1.35, 2.8, 1.15], target: [-0.55, 0, 0], fov: 49, rollDegrees: -22 },
+      { time: 10, position: [-2.13, -2.66, 0.79], target: [-0.5, 0, 0], fov: 53.13, rollDegrees: 0 },
     ] },
     lights: [
       { lightId: 1, easing: "smoothstep", keyframes: [
-        { time: 0, position: [2.5, -2.5, 3], intensity: 1.4, color: [65535, 24000, 8000] },
-        { time: 3.3, position: [2.5, 2.5, 2], intensity: 2.2, color: [65535, 8000, 30000] },
-        { time: 6.6, position: [-2.5, 2, 3.5], intensity: 1.1, color: [18000, 50000, 65535] },
-        { time: 10, position: [2.5, -2.5, 3], intensity: 1.4, color: [65535, 24000, 8000] },
+        { time: 0, position: [2.5, -2.5, 3], intensity: 1.1, size: 0.6, visibility: 0.5, color: [65535, 24000, 8000] },
+        { time: 3.3, position: [2.5, 2.5, 2], intensity: 1.3, size: 1.8, visibility: 0.7, color: [65535, 8000, 30000] },
+        { time: 6.6, position: [-2.5, 2, 3.5], intensity: 0.8, size: 0.4, visibility: 0.4, color: [18000, 50000, 65535] },
+        { time: 10, position: [2.5, -2.5, 3], intensity: 1.1, size: 0.6, visibility: 0.5, color: [65535, 24000, 8000] },
       ] },
       { lightId: 2, easing: "smoothstep", keyframes: [
-        { time: 0, position: [-2.5, 2, 1.5], intensity: 0.8, color: [6000, 26000, 65535] },
-        { time: 3.3, position: [-3, -1, 3], intensity: 1.6, color: [16000, 65535, 26000] },
-        { time: 6.6, position: [2, -2.5, 1], intensity: 1.2, color: [65535, 50000, 5000] },
-        { time: 10, position: [-2.5, 2, 1.5], intensity: 0.8, color: [6000, 26000, 65535] },
+        { time: 0, position: [-2.5, 2, 1.5], intensity: 0.45, size: 0.8, visibility: 0.4, color: [6000, 26000, 65535] },
+        { time: 3.3, position: [-3, -1, 3], intensity: 0.75, size: 1.4, visibility: 0.6, color: [16000, 65535, 26000] },
+        { time: 6.6, position: [2, -2.5, 1], intensity: 0.6, size: 0.5, visibility: 0.5, color: [65535, 50000, 5000] },
+        { time: 10, position: [-2.5, 2, 1.5], intensity: 0.45, size: 0.8, visibility: 0.4, color: [6000, 26000, 65535] },
+      ] },
+      { lightId: 3, easing: "smoothstep", keyframes: [
+        { time: 0, position: [0, 3, -1], intensity: 0.3, size: 1.2, visibility: 0.3, color: [18000, 65535, 24000] },
+        { time: 3.3, position: [3, 0, 0.5], intensity: 0.55, size: 0.7, visibility: 0.5, color: [50000, 12000, 65535] },
+        { time: 6.6, position: [-1, -3, 2], intensity: 0.45, size: 1.8, visibility: 0.4, color: [65535, 30000, 10000] },
+        { time: 10, position: [0, 3, -1], intensity: 0.3, size: 1.2, visibility: 0.3, color: [18000, 65535, 24000] },
       ] },
     ],
     materials: [{ materialId: 1, easing: "smoothstep", keyframes: [
-      { time: 0, surfaceColor: [62000, 18000, 5000], luminosity: 0.15, metallic: false, surfaceRoughness: 0.25 },
-      { time: 3.3, surfaceColor: [10000, 42000, 65535], luminosity: 0.5, metallic: true, surfaceRoughness: 0.12 },
-      { time: 6.6, surfaceColor: [52000, 8000, 60000], luminosity: 0.25, metallic: true, surfaceRoughness: 0.55 },
-      { time: 10, surfaceColor: [62000, 18000, 5000], luminosity: 0.15, metallic: false, surfaceRoughness: 0.25 },
+      { time: 0, surfaceColor: [62000, 18000, 5000], luminosity: 0.08, metallic: false, surfaceRoughness: 0.25, reflectance: 0.1, specular: 4, specularWidth: 0.063 },
+      { time: 3.3, surfaceColor: [6000, 28000, 50000], luminosity: 0.12, metallic: true, surfaceRoughness: 0.12, reflectance: 0.45, specular: 12, specularWidth: 0.18 },
+      { time: 6.6, surfaceColor: [42000, 6000, 48000], luminosity: 0.08, metallic: true, surfaceRoughness: 0.55, reflectance: 0.25, specular: 8, specularWidth: 0.5 },
+      { time: 10, surfaceColor: [62000, 18000, 5000], luminosity: 0.08, metallic: false, surfaceRoughness: 0.25, reflectance: 0.1, specular: 4, specularWidth: 0.063 },
+    ] }],
+    formulas: [{ slot: 1, formula: "mandelbulb", easing: "smoothstep", keyframes: [
+      { time: 0, power: 2 }, { time: 2.5, power: 3.2 }, { time: 5, power: 5 },
+      { time: 7.5, power: 3.2 }, { time: 10, power: 2 },
     ] }],
   });
 
