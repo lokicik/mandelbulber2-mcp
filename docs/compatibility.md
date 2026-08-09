@@ -1,7 +1,7 @@
 # Compatibility matrix
 
 Last reconciled: **2026-08-09**
-Server release: **0.10.0**
+Server release: **0.11.0**
 
 ## Engine adapters
 
@@ -55,7 +55,7 @@ No workspace or job is silently rewritten during startup.
 | fixed CPU PNG preview | verified |
 | administrator-bounded CPU production still | implemented; policy/artifact path verified before the final host gate; restricted deployment blocked |
 | camera, reviewed quality, lights/materials, curated formulas | verified real renders |
-| 1–10 s camera/light/material animation, H.264 MP4 | verified real 120-frame run; exact encoder/helper config required |
+| 1–10 s camera/roll/light/material/Mandelbulb-power animation, H.264 MP4 | verified real 120-frame complex morph run; exact encoder/helper config required |
 | longer animations/assets/voxel/GPU | not registered; future modules |
 | netrender/scripts/custom formula source | blocked/excluded |
 | GUI/common queue/arbitrary CLI | excluded |

@@ -37,6 +37,7 @@ This is a pass/fail/blocked runtime ledger. It separates completed evidence from
 | T24 | 640×480 production-class real render | `historical pre-gate pass` | policy/artifact path accepted the PNG before final ACL enforcement; current writable development root is rejected |
 | T25 | signed helper | `blocked-external` | no Authenticode certificate supplied |
 | T26 | finite 10-second animation | `pass` | 120/120 PNG frames; H.264/yuv420p 320×240 at 12 FPS; exact 10.000 s MP4; opaque resource SHA match |
+| T27 | complex morphing animation | `pass` | six camera-bank keyframes, three richer lights, material highlights, Mandelbulb power 2→5→2; five QA frames inspected |
 
 ## Reproduce the normal suite
 
@@ -46,7 +47,7 @@ npm ci
 npm run check
 ```
 
-Expected current result: 103 discovered, 100 pass, 3 skip, 0 fail. The skips are real-binary/disconnect and privilege-gated symlink cases.
+Expected current result: 107 discovered, 104 pass, 3 skip, 0 fail. The skips are real-binary/disconnect and privilege-gated symlink cases.
 
 ## Reproduce the real finite animation
 
@@ -62,7 +63,7 @@ $env:MANDELBULBER_FFPROBE_SHA256 = '<reviewed lowercase sha256>'
 npm run test:real-animation
 ```
 
-Expected: `animation_submit` renders 120 verified frames and reaches `succeeded`; output metadata is H.264/yuv420p, 320×240, `12/1`, 120 frames, and `10.000000` seconds; the opaque resource bytes match manifest size/SHA-256. The 2026-08-09 evidence was 874,299 bytes with SHA-256 `a69d48b2776f55d5fe32b017ef67ca29e1bde33fabe6ce1e1ee39a137fc46a58`. Frame scenes/PNGs/logs must be absent after admission.
+Expected: `animation_submit` renders 120 verified frames and reaches `succeeded`; output metadata is H.264/yuv420p, 320×240, `12/1`, 120 frames, and `10.000000` seconds; the opaque resource bytes match manifest size/SHA-256. The current 0.11 evidence was 1,301,231 bytes with SHA-256 `edb12c01938b3e5fb750fc5205e08955d8c20f67573f40a8fed6f32501ed0d4f`. Frame scenes/PNGs/logs must be absent after admission. Extract frames at 0, 2.5, 5, 7.5, and 9.9 seconds and confirm readable geometry, changing topology/lighting/bank, and a loop back to the opening composition.
 
 ## Reproduce the complete real adapter suite
 
@@ -165,4 +166,4 @@ Expected: `Status : Valid` and the published hash exactly matches packaging/conf
 
 ## Post-1.0/non-gating research
 
-T14 scripts remain excluded even if tested. T15/T16 refer specifically to Mandelbulber's native flight/keyframe CLI modes and remain excluded; MCP 0.10 animation is a separate server-owned finite frame job. Future voxel/GPU/assets require their own modules. T17 common queue and T18 GUI behavior remain excluded and do not block 1.0.
+T14 scripts remain excluded even if tested. T15/T16 refer specifically to Mandelbulber's native flight/keyframe CLI modes and remain excluded; MCP 0.11 animation is a separate server-owned finite frame job. Future voxel/GPU/assets require their own modules. T17 common queue and T18 GUI behavior remain excluded and do not block 1.0.

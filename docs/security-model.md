@@ -1,6 +1,6 @@
 # Mandelbulber MCP security model
 
-Status: **current 0.10.0 security contract**
+Status: **current 0.11.0 security contract**
 Last reconciled: **2026-08-09**
 Production status: **implementation complete; 1.0 deployment/signing gates remain**
 
@@ -110,7 +110,7 @@ Production defaults: CPU/PNG, 2048 maximum dimension, 4,194,304 pixels, 600 seco
 
 Production requires explicit profile/enable settings, dedicated-account confirmation, configured helper/executable hashes, and a successful helper host check immediately before launch. The environment confirmation alone cannot bypass the native ACL/topology test. The server scheduler—not Mandelbulber common queue—owns concurrency and recovery.
 
-Finite animation: CPU/H.264/yuv420p MP4 only; even dimensions 64–512 and 262,144 pixels; 1–10 seconds; 6–12 FPS; at most 120 individually verified PNG frames; 900-second wall limit; 128 MiB MP4; one concurrent animation. Camera, light, and material values come only from reviewed keyframe schemas. Formula morphing, assets, textures, scripts, custom code, native Mandelbulber animation tables, and common queue are not accepted.
+Finite animation: CPU/H.264/yuv420p MP4 only; even dimensions 64–512 and 262,144 pixels; 1–10 seconds; 6–12 FPS; at most 120 individually verified PNG frames; 900-second wall limit; 128 MiB MP4; one concurrent animation. Camera/roll, light, material, and Mandelbulb-power values come only from reviewed bounded keyframe schemas. Formula switching, non-Mandelbulb morphs, assets, textures, scripts, custom code, native Mandelbulber animation tables, and common queue are not accepted.
 
 The canonical scene is never mutated by an animation. Ephemeral frame scenes and PNGs are byte-derived inside the same managed workspace, rendered through the Job Object supervisor, and removed after final admission. MP4 success requires ISO-BMFF markers plus exact FFprobe container, H.264 codec, yuv420p format, dimensions, FPS, frame count, duration, size, identity, SHA-256, and manifest transaction evidence.
 

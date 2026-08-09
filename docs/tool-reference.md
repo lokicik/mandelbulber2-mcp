@@ -1,6 +1,6 @@
 # Tool and resource reference
 
-Status: **current 0.10.0 public contract**
+Status: **current 0.11.0 public contract**
 Transport: **stdio only**
 Adapter: **`mandelbulber-2.34-windows`**
 Inventory: **26 tools, 3 resource templates**
@@ -114,12 +114,13 @@ The request uses the current managed scene/hash/revision, a safe output name, ev
 
 - duration 1–10 seconds, FPS 6–12, at most 120 frames;
 - even dimensions 64–512, at most 262,144 pixels;
-- one camera track with position, target, and FOV keyframes;
-- optional unique light IDs 1–5 with position, intensity, and RGB keyframes;
-- optional unique material IDs 1–64 with surface RGB, luminosity, metallic, and roughness keyframes;
+- one camera track with position, target, FOV, and optional all-or-none `rollDegrees` (`-45..45`) keyframes;
+- optional unique light IDs 1–5 with position, intensity, RGB, and optional all-or-none size/visibility keyframes;
+- optional unique material IDs 1–64 with surface RGB, luminosity, metallic, roughness, and optional all-or-none reflectance/specular/specular-width keyframes;
+- optional unique Mandelbulb formula slots 1–9 with `power` (`1..16`) keyframes; the scene must already contain reviewed formula ID `2` and one unscripted power record for that slot;
 - `linear|smoothstep` easing and optional safe idempotency key.
 
-Every track has 2–32 strictly increasing keyframes, starts at zero, and ends at `durationSeconds`. Referenced light/material records must already be defined, unique, unscripted, and reviewed. The canonical scene is never mutated; each frame is an ephemeral byte-preserving derivative.
+Every track has 2–32 strictly increasing keyframes, starts at zero, and ends at `durationSeconds`. Optional properties must appear at every keyframe in their track or at none. Referenced light/material/formula records must already be defined, unique, unscripted, and reviewed. The canonical scene is never mutated; each frame is an ephemeral byte-preserving derivative.
 
 ### `animation_status` and `animation_cancel`
 

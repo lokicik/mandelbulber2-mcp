@@ -40,7 +40,7 @@ node .\dist\src\index.js
 | `preview` | stable workflow, schema/workspaces/resources, synchronous/queued preview stills |
 | `creative` | preview plus reviewed camera/quality/light/material/formula controls |
 | `production` | creative plus administrator-bounded larger still jobs, only when explicitly enabled |
-| `advanced` | creative plus bounded finite camera/light/material animation jobs |
+| `advanced` | creative plus bounded finite camera/roll/light/material/Mandelbulb-power animation jobs |
 | `restricted` | no netrender/code-bearing tools; blocked upstream |
 
 The client cannot raise the configured ceiling.
@@ -92,13 +92,13 @@ $env:MANDELBULBER_FFPROBE_SHA256 = '<reviewed lowercase sha256>'
 
 The server rechecks FFmpeg, FFprobe, and supervisor identity/hash on submission and execution. It uses fixed H.264/yuv420p settings. The MCP client cannot choose the encoder, codec, preset, CRF, filter, native path, or timeout.
 
-Reproduce the checked-in 10-second camera/two-light/material workflow after building:
+Reproduce the checked-in 10-second camera-bank/three-light/material/power-morph workflow after building:
 
 ```powershell
 npm run test:real-animation
 ```
 
-The command requires the exact executable/template/work/supervisor/encoder environment above. It renders 120 verified 320×240 PNG frames, packages a 12 FPS MP4, reads the opaque MCP resource, and checks its SHA-256/size against the admitted artifact.
+The command requires the exact executable/template/work/supervisor/encoder environment above. It renders 120 verified 320×240 PNG frames, packages a 12 FPS MP4, reads the opaque MCP resource, and checks its SHA-256/size against the admitted artifact. The current harness also proves formula ID/power provenance before rendering.
 
 ## Restricted Windows account and ACL setup
 

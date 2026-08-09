@@ -1,6 +1,6 @@
 > [!NOTE]
 > **Implemented adapter baseline and history.** This records the 2.34 decisions that
-> produced the initial 0.1.0 adapter and evolved through the verified 0.10.0 implementation. The authoritative roadmap is
+> produced the initial 0.1.0 adapter and evolved through the verified 0.11.0 implementation. The authoritative roadmap is
 > [implementation-plan.md](implementation-plan.md). Where this file says work is
 > future or implementation is not authorized, read it as historical stage text.
 

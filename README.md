@@ -2,11 +2,11 @@
 
 > Safe, exact-version scene control and verified rendering for Mandelbulber 2.34.
 
-![Version](https://img.shields.io/badge/version-0.10.0-2f81f7)
+![Version](https://img.shields.io/badge/version-0.11.0-2f81f7)
 ![Node](https://img.shields.io/badge/Node.js-24.12-5fa04e)
 ![Mandelbulber](https://img.shields.io/badge/Mandelbulber-2.34-e67e22)
 ![Transport](https://img.shields.io/badge/MCP-stdio-6f42c1)
-![Tests](https://img.shields.io/badge/tests-103-success)
+![Tests](https://img.shields.io/badge/tests-107-success)
 
 Mandelbulber MCP is a standalone stdio server for managed `.fract` workspaces. It inspects trusted templates, applies reviewed byte-preserving edits, runs fixed CPU stills and finite animations, and verifies every PNG/MP4 independently. Mandelbulber exit code zero and `Image saved` are diagnostic only—not proof of success.
 
@@ -18,7 +18,7 @@ The server exposes 26 strict tools:
 - reviewed schema queries, typed batch edits, camera controls, lights 1–5, materials 1–64, and curated Mandelbulb/Mandelbox/Menger formula stacks;
 - persistent manifest-v2 workspaces with status, diff, archive, token-gated delete, and explicit legacy upgrade;
 - finite preview/production still jobs with submit, status, cancel, idempotency, recovery, and transaction-safe artifact admission.
-- finite 1–10 second camera/light/material animations with persistent submit/status/cancel jobs, 6–12 FPS, and verified H.264 MP4 output.
+- finite 1–10 second camera/light/material/Mandelbulb-power animations with camera banking, persistent submit/status/cancel jobs, 6–12 FPS, and verified H.264 MP4 output.
 
 Three read-only MCP resource templates expose reviewed schemas and manifest-authorized PNG/MP4/log artifacts through opaque URIs. Clients never supply host paths, executables, codecs, flags, environments, shell commands, scripts, formula source, or network endpoints.
 
@@ -42,7 +42,7 @@ npm run check
 npm run build
 ```
 
-The normal suite currently discovers 103 tests; 100 pass and three remain gated by real-binary or Windows privilege conditions.
+The normal suite currently discovers 107 tests; 104 pass and three remain gated by real-binary or Windows privilege conditions.
 
 ## Configure a preview server
 
@@ -76,7 +76,7 @@ With the administrator `advanced` profile and reviewed encoder binaries, the fin
 - fixed argv with `shell: false`, isolated per-workspace profiles, bounded stdout/stderr, Job Object process-tree cleanup;
 - immutable templates, managed logical paths, hash/revision preconditions, atomic edits, transaction journals, quarantine on contradictory recovery evidence;
 - valid signature/IHDR, exact dimensions, size, containment, identity, hash, and manifest admission required for render success.
-- animations are CPU-only H.264/yuv420p MP4, 1–10 seconds, 6–12 FPS, at most 120 verified frames and 512×512; FFmpeg/FFprobe argv is server-fixed.
+- animations are CPU-only H.264/yuv420p MP4, 1–10 seconds, 6–12 FPS, at most 120 verified frames and 512×512; reviewed tracks cover camera/roll, lights, material highlights, and Mandelbulb power while FFmpeg/FFprobe argv remains server-fixed.
 
 Run the production deployment gate under the intended service identity:
 

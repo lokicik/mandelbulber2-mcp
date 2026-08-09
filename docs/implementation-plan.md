@@ -2,7 +2,7 @@
 
 Status: **authoritative living plan**
 Last reconciled: **2026-08-09**
-Current server release: **0.10.0**
+Current server release: **0.11.0**
 Current adapter: **`mandelbulber-2.34-windows`**
 Production release status: **not 1.0-qualified**
 
@@ -79,7 +79,7 @@ The binary hashes above are evidence for this installation, not universal releas
 | Restricted-account deployment | operator check/report | production | `blocked-external` | current template ACL correctly fails |
 | Signed helper package | packaged Win32 helper | production | `blocked-external` | no Authenticode certificate supplied |
 | Approved assets | future `asset_list` | advanced | `pending` 1.1 | opaque immutable asset IDs only |
-| Finite animation | `animation_submit/status/cancel` | advanced | `verified` 0.10 | real 10 s/120-frame camera/light/material MP4; no common queue |
+| Finite animation | `animation_submit/status/cancel` | advanced | `verified` 0.11 | real 10 s/120-frame camera-bank/three-light/material/Mandelbulb-power MP4; no common queue |
 | Voxel export | future finite job | advanced | `pending` 1.3 | validator/quota required |
 | GPU/OpenCL | admin GPU profiles | advanced | `pending` 1.4 | no client device/flags |
 | Linux/additional versions | exact adapters | advanced | `pending` 1.5 | separate process/filesystem evidence |
@@ -191,11 +191,12 @@ A client cannot select a profile above the configured ceiling.
 | 0.8 | administrator-bounded production jobs | `implemented`; policy/artifact path rendered at 640×480 before final host-gate enforcement |
 | 0.9 | Windows security/release evidence | `partial`: unprivileged matrix and real crash pass; restricted account/privileged races pending |
 | 0.10 | finite, verified 10-second animation previews | `verified`: exact 2.34, 120 PNG frames, H.264 MP4, opaque resource hash match |
+| 0.11 | complex reviewed animation tracks | `verified`: camera bank, richer light/material tracks, Mandelbulb power morph, real 120-frame loop |
 | 1.0 | signed, restricted-account Windows package | `blocked-external` |
 
 ### Completed 0.9 evidence
 
-- normal suite: 103 tests discovered; 100 pass and 3 environment-gated skips;
+- normal suite: 107 tests discovered; 104 pass and 3 environment-gated skips;
 - actual 2.34 creative/catalog render sequence passes;
 - the production policy/artifact path produced and verified a 640×480 PNG before final host-gate enforcement; the current build now rejects the writable development template root and still needs restricted-account proof;
 - real force-kill of Node removes supervisor and observed Mandelbulber child, leaving no PNG;
@@ -212,7 +213,7 @@ A client cannot select a profile above the configured ceiling.
 5. Run `npm ci`, full suite, real suite, crash harness, deployment check, and audit in release CI; archive evidence.
 6. Confirm intended clean worktrees and publish migration/operator/residual-risk documentation.
 
-Until all six pass, the project is a verified `0.10` implementation, not a production `1.0` release.
+Until all six pass, the project is a verified `0.11` implementation, not a production `1.0` release.
 
 ## 0.10 finite animation contract
 
@@ -294,7 +295,7 @@ On restart, queued jobs may resume from frame zero. Jobs observed in `rendering`
 
 ## 0.11 complex animation extension
 
-Status: **planned**. This increment makes the finite renderer visually richer
+Status: **verified 2026-08-09**. This increment makes the finite renderer visually richer
 without widening the command, filesystem, codec, or code-execution boundary.
 The existing three animation tools and all 0.10 requests remain compatible.
 
@@ -339,8 +340,16 @@ options, native Mandelbulber animation tables, scripts, or custom formula code.
 5. cancellation, restart recovery, MP4 verification, and resource admission
    retain their existing tests;
 6. exact Mandelbulber 2.34 renders a new 10-second, 120-frame animation using
-   camera roll, two richer lights, material highlights, and Mandelbulb power
+   camera roll, three richer lights, material highlights, and Mandelbulb power
    morphing; FFprobe and opaque-resource hashes must agree.
+
+Completion evidence: the final real run used a six-keyframe banked camera,
+three moving lights, animated material highlights, and a `2 → 5 → 2`
+Mandelbulb power morph. All 120 frames rendered and verified at 320×240/12 FPS.
+The H.264/yuv420p MP4 duration was `10.000000`, size `1301231`, and SHA-256
+`edb12c01938b3e5fb750fc5205e08955d8c20f67573f40a8fed6f32501ed0d4f`;
+the opaque MCP resource returned identical bytes. QA frames at 0, 2.5, 5,
+7.5, and 9.9 seconds confirmed the topology/lighting/bank changes and loop.
 
 ### Planned commit sequence
 
