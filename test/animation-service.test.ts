@@ -163,6 +163,25 @@ test("running animation cancellation waits for cleanup and persists a terminal s
   } finally { await service.shutdown(); await rm(context.root, { recursive: true, force: true }); }
 });
 
+test("successful animation jobs remain nonterminal until staging cleanup finishes", async () => {
+  const context = await fixture();
+  let enterCleanup: (() => void) | undefined; const cleanupEntered = new Promise<void>((resolve) => { enterCleanup = resolve; });
+  let releaseCleanup: (() => void) | undefined; const cleanupReleased = new Promise<void>((resolve) => { releaseCleanup = resolve; });
+  const executor = successfulExecutor();
+  const service = await AnimationService.create(context.config, context.tools, {
+    ...executor,
+    async cleanup() { enterCleanup?.(); await cleanupReleased; },
+  });
+  try {
+    const submitted = await service.submit(request(context.scene)); assert.ok(submitted.job);
+    await cleanupEntered;
+    const beforeCleanup = await service.status({ jobId: submitted.job.jobId });
+    assert.equal(beforeCleanup.job?.state, "running");
+    releaseCleanup?.();
+    assert.equal((await waitTerminal(service, submitted.job.jobId)).state, "succeeded");
+  } finally { releaseCleanup?.(); await service.shutdown(); await rm(context.root, { recursive: true, force: true }); }
+});
+
 test("animation submission fails closed below advanced and without an admitted encoder", async () => {
   const context = await fixture("creative");
   const service = await AnimationService.create(context.config, context.tools, successfulExecutor());

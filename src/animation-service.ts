@@ -253,6 +253,7 @@ export class AnimationService {
       await this.store.replaceTransaction(transaction);
       const video = admitted.find((artifact) => artifact.kind === "video");
       if (video === undefined || video.width === undefined || video.height === undefined || video.durationMs === undefined || video.fps === undefined || video.frameCount === undefined) throw new Error("JOB_TRANSACTION_FAILED");
+      await this.executor.cleanup(record, true);
       record = await this.withLock(jobId, async () => {
         const current = await this.store.read(jobId);
         const cancelled = current.cancellationRequested || controller.signal.aborted;
@@ -268,7 +269,6 @@ export class AnimationService {
       });
       if (record.state === "succeeded") {
         await this.store.deleteTransaction(record.jobId);
-        await this.executor.cleanup(record, true).catch(() => undefined);
       } else await this.executor.cleanup(record, transactionPrepared);
     } catch (error) {
       await this.withLock(jobId, async () => {
